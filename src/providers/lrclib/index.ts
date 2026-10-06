@@ -21,6 +21,7 @@
 import { isEmpty } from '../../model/document.ts';
 import type { Claim, Document } from '../../model/document.ts';
 import { parseLrc, plainLyrics } from '../../model/lrc.ts';
+import { subtitles } from '../../model/subtitles.ts';
 import type { Track } from '../../matching/judge.ts';
 import { withQuery } from '../http.ts';
 import type { Http, Reply } from '../http.ts';
@@ -70,7 +71,8 @@ export function candidate(record: unknown): Candidate | undefined {
   }
   const plain = stated(record, 'plainLyrics');
   if (!document && plain !== undefined) {
-    document = plainLyrics(plain);
+    // Some records carry a subtitle file where the text should be.
+    document = subtitles(plain) ?? plainLyrics(plain);
   }
   if (!document || isEmpty(document)) {
     return undefined;
