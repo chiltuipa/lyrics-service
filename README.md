@@ -54,6 +54,10 @@ have had them could not be asked; it is safe to ask again after
 `Retry-After`, and it must not be remembered as "none". A request that cannot
 be read is 400 with the reason, a client over the rate limit is 429.
 
+Chilpa treats a 429 as "slow down" and pauses every lookup for
+`Retry-After`; any other failure is about that one track, and the next track
+is asked as usual.
+
 The `document` is Chilpa's lyrics document (`src/model/document.ts`): lines,
 each with an optional start and end in milliseconds and optional timed
 segments (words or syllables); `timing` is the finest level any line
