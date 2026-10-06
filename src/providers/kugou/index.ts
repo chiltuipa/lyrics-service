@@ -26,6 +26,7 @@ import { withQuery } from '../http.ts';
 import type { Http } from '../http.ts';
 import { failed, variants } from '../provider.ts';
 import type { Answer, Candidate, Capabilities, Provider } from '../provider.ts';
+import { withoutClosingCredits } from '../credits.ts';
 import { withoutHeadings } from './headings.ts';
 import { krc, textOf, unpack } from './krc.ts';
 
@@ -68,7 +69,7 @@ function candidateOf(kept: Kept): Candidate | undefined {
   if (!read || isEmpty(read)) {
     return undefined;
   }
-  const document = withoutHeadings(read, { title: kept.song, artist: kept.singer });
+  const document = withoutClosingCredits(withoutHeadings(read, { title: kept.song, artist: kept.singer }));
   const claim: Claim = {};
   if (kept.song !== undefined) claim.title = kept.song;
   if (kept.singer !== undefined) claim.artist = kept.singer;

@@ -25,6 +25,7 @@ import { parseLrc } from '../../model/lrc.ts';
 import type { Track } from '../../matching/judge.ts';
 import { withQuery } from '../http.ts';
 import type { Http } from '../http.ts';
+import { withoutClosingCredits } from '../credits.ts';
 import { withoutHeadings } from '../kugou/headings.ts';
 import { failed, variants } from '../provider.ts';
 import type { Answer, Candidate, Capabilities, Provider } from '../provider.ts';
@@ -83,7 +84,7 @@ function candidateOf(kept: Kept): Candidate | undefined {
   if (isEmpty(read)) {
     return undefined;
   }
-  let document = withoutHeadings(read, { title: kept.name, artist: kept.singer });
+  let document = withoutClosingCredits(withoutHeadings(read, { title: kept.name, artist: kept.singer }));
   if (kept.trans !== undefined && document.timing !== 'unsynced') {
     // A line the translation leaves untranslated is written `//`.
     const translated = unescaped(kept.trans).split('\n').filter(line => !/\]\s*\/\/\s*$/.test(line)).join('\n');

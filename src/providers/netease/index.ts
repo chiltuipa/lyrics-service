@@ -33,6 +33,7 @@ import { withQuery } from '../http.ts';
 import type { Http } from '../http.ts';
 import { failed, variants } from '../provider.ts';
 import type { Answer, Candidate, Capabilities, Provider } from '../provider.ts';
+import { withoutClosingCredits } from '../credits.ts';
 import { withoutCredits, yrc } from './yrc.ts';
 
 export const BASE = 'https://music.163.com';
@@ -134,6 +135,8 @@ function candidateOf(kept: Kept): Candidate | undefined {
   if (!document || isEmpty(document)) {
     return undefined;
   }
+  // Who played what, appended as if it were sung.
+  document = withoutClosingCredits(document);
   if (document.credits) {
     document.credits = unique(document.credits);
   }
