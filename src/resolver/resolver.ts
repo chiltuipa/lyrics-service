@@ -1,0 +1,283 @@
+/**
+ * Finds a track's lyrics among several providers.
+ *
+ * The flow:
+ *
+ * 1. What the cache already knows about the song, per provider, is read
+ *    and judged again against the track asked about.
+ * 2. The providers that could still improve on it are asked, all at once:
+ *    those that are set up, are not paused, have not answered for this song
+ *    yet, and could beat the best candidate in hand.
+ * 3. Every candidate is judged against the track before anything else.
+ *    Another song never gets to be compared on how well it is timed.
+ * 4. Among the candidates that passed, the finest timing wins; then the
+ *    provider's priority; then the better match.
+ * 5. The first to answer does not win by being first. A lesser result is
+ *    held while a provider that could do better is still to answer, and the
+ *    wait ends as soon as nobody left could change the winner.
+ * 6. What each provider gave is remembered: its best candidate, or that it
+ *    had none. A provider that failed is remembered as nothing at all.
+ *
+ * The answer is one of three, and they are never folded into each other:
+ * found, none (every provider that could answer said so), or failed (no
+ * acceptable lyrics, and somebody who might have had them could not be
+ * asked).
+ */
+
+import { BUCKET_TOLERANCE, identityOf } from '../cache/cache.ts';
+import type { Found, Identity, LyricsCache, Row } from '../cache/cache.ts';
+import { accepted, judge } from '../matching/judge.ts';
+import type { Track } from '../matching/judge.ts';
+import { isEmpty, level } from '../model/document.ts';
+import type { Document, Timing } from '../model/document.ts';
+import { failed, finest } from '../providers/provider.ts';
+import type { Answer, Candidate, Provider } from '../providers/provider.ts';
+import { best, canBeat } from '../ranking/rank.ts';
+import type { Ranked } from '../ranking/rank.ts';
+import { Health } from './health.ts';
+
+/** How long found lyrics are served before the provider is asked again. */
+export const FOUND_FRESH_S = 30 * 24 * 3_600;
+/** How long a provider's "none" is believed. */
+export const NONE_FOR_S = 2 * 24 * 3_600;
+
+export interface Preferences {
+  /** Lyrics timed less finely than this are not an answer. */
+  minimumSync: Timing;
+  /** Reserved for translations; no provider uses it yet. */
+  language?: string;
+}
+
+export type Resolution =
+  | { status: 'found'; document: Document }
+  | { status: 'none' }
+  | { status: 'failed'; error: string; retryAfterMs?: number };
+
+export interface ResolverOptions {
+  providers: Provider[];
+  cache: LyricsCache;
+  health?: Health;
+  now?: () => number;
+  /** How long one provider is waited for. */
+  providerTimeoutMs?: number;
+  /** How long the whole lookup may take. */
+  deadlineMs?: number;
+}
+
+/** Work that may finish after the answer has been sent. */
+export type Defer = (work: Promise<unknown>) => void;
+
+interface Contender extends Ranked {
+  provider: Provider;
+  candidate: Candidate;
+}
+
+interface Failure {
+  provider: string;
+  error: string;
+  retryAfterMs?: number;
+}
+
+export class Resolver {
+  readonly providers: Provider[];
+  readonly health: Health;
+  private readonly cache: LyricsCache;
+  private readonly now: () => number;
+  private readonly providerTimeoutMs: number;
+  private readonly deadlineMs: number;
+
+  constructor(options: ResolverOptions) {
+    this.providers = [...options.providers].sort((a, b) => a.priority - b.priority);
+    this.cache = options.cache;
+    this.now = options.now ?? (() => Date.now());
+    this.health = options.health ?? new Health(this.now);
+    this.providerTimeoutMs = options.providerTimeoutMs ?? 4_000;
+    this.deadlineMs = options.deadlineMs ?? 5_000;
+  }
+
+  async resolve(track: Track, preferences: Preferences, defer: Defer = work => void work.catch(() => {})): Promise<Resolution> {
+    const identity = identityOf(track);
+    const byId = new Map(this.providers.map(p => [p.id, p]));
+    const contenders: Contender[] = [];
+    const failures: Failure[] = [];
+    /** Providers whose answer for this song is known and still believed. */
+    const settled = new Set<string>();
+    /** Providers whose lyrics for this song are old: served, and asked again. */
+    const old = new Set<string>();
+
+    const consider = (provider: Provider, candidates: Candidate[]): Contender | undefined => {
+      const passed: Contender[] = [];
+      for (const candidate of candidates) {
+        if (isEmpty(candidate.document)) {
+          continue;
+        }
+        const verdict = judge(track, candidate.claim, candidate.document);
+        if (accepted(verdict)) {
+          passed.push({ provider, candidate, timing: candidate.document.timing, priority: provider.priority, score: verdict.score });
+        }
+      }
+      const top = best(passed);
+      if (top) {
+        contenders.push(top);
+      }
+      return top;
+    };
+
+    // 1. What the cache knows. A cache that fails is a cache that is empty.
+    let rows: Row[] = [];
+    try {
+      rows = await this.cache.get(identity);
+    } catch {
+      rows = [];
+    }
+    const nowS = Math.floor(this.now() / 1_000);
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const provider = byId.get(row.provider);
+      if (!provider || seen.has(row.provider) || Math.abs(row.bucket - identity.bucket) > BUCKET_TOLERANCE) {
+        continue;
+      }
+      const age = nowS - row.fetchedAt;
+      if (!row.found) {
+        // "None" was said for one length; it says nothing about another.
+        if (row.bucket === identity.bucket && age < NONE_FOR_S) {
+          seen.add(row.provider);
+          settled.add(row.provider);
+        }
+        continue;
+      }
+      // A row from an older reader is read again from what the provider sent.
+      const current = row.parser === this.cache.parserVersion;
+      const candidate: Candidate | undefined = current ? row.found : row.found.raw !== undefined ? provider.read(row.found.raw) : undefined;
+      if (!candidate || !consider(provider, [candidate])) {
+        continue;
+      }
+      seen.add(row.provider);
+      if (!current) {
+        defer(this.cache.putFound(identity, provider.id, found(candidate)));
+      }
+      if (age < FOUND_FRESH_S) {
+        settled.add(row.provider);
+      } else {
+        old.add(row.provider);
+      }
+    }
+
+    // 2. Who is asked.
+    const reach = (p: Provider) => ({ finest: finest(p.capabilities), priority: p.priority });
+    const asked: Provider[] = [];
+    for (const provider of this.providers) {
+      if (!provider.configured() || settled.has(provider.id)) {
+        continue;
+      }
+      if (level(finest(provider.capabilities)) < level(preferences.minimumSync)) {
+        continue;
+      }
+      const pause = this.health.pause(provider.id);
+      if (!canBeat(reach(provider), best(contenders))) {
+        // It cannot change this answer. If what it gave is old, it is asked
+        // again without holding the answer up.
+        if (old.has(provider.id) && pause === 0) {
+          defer(this.ask(provider, track, new AbortController().signal).then(answer => this.learn(identity, track, provider, answer)));
+        }
+        continue;
+      }
+      if (pause > 0) {
+        failures.push({ provider: provider.id, error: this.health.lastError(provider.id) ?? 'paused', retryAfterMs: pause });
+        continue;
+      }
+      asked.push(provider);
+    }
+
+    // 3 to 5. Ask them at once and wait while the winner can still change.
+    if (asked.length > 0) {
+      const abort = new AbortController();
+      const waiting = new Map<string, Promise<{ provider: Provider; answer: Answer }>>();
+      for (const provider of asked) {
+        waiting.set(provider.id, this.ask(provider, track, abort.signal).then(answer => ({ provider, answer })));
+      }
+      let alarm: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<undefined>(resolve => {
+        alarm = setTimeout(() => resolve(undefined), this.deadlineMs);
+      });
+      while (waiting.size > 0) {
+        const winner = best(contenders);
+        if (winner && ![...waiting.keys()].some(id => canBeat(reach(byId.get(id)!), winner))) {
+          break;
+        }
+        const next = await Promise.race([deadline, ...waiting.values()]);
+        if (!next) {
+          for (const id of waiting.keys()) {
+            failures.push({ provider: id, error: 'the lookup ran out of time' });
+          }
+          break;
+        }
+        const { provider, answer } = next;
+        waiting.delete(provider.id);
+        if (answer.status === 'failed') {
+          const pause = this.health.failed(provider.id, answer.error, answer.retryAfterMs);
+          failures.push({ provider: provider.id, error: answer.error, retryAfterMs: pause });
+          continue;
+        }
+        this.health.succeeded(provider.id);
+        const top = answer.status === 'found' ? consider(provider, answer.candidates) : undefined;
+        defer(this.remember(identity, provider, top?.candidate));
+      }
+      clearTimeout(alarm);
+      abort.abort();
+    }
+
+    const winner = best(contenders);
+    if (winner && level(winner.timing) >= level(preferences.minimumSync)) {
+      const { provider, candidate } = winner;
+      return { status: 'found', document: { ...candidate.document, source: { provider: provider.id, name: provider.name, claim: candidate.claim } } };
+    }
+    if (failures.length > 0) {
+      const waits = failures.map(f => f.retryAfterMs).filter((w): w is number => w !== undefined);
+      const error = failures.map(f => `${f.provider}: ${f.error}`).join('; ');
+      return waits.length > 0 ? failed(error, Math.min(...waits)) as Resolution : { status: 'failed', error };
+    }
+    return { status: 'none' };
+  }
+
+  /** 6. A provider's best candidate, or the fact that it has none for this song. */
+  private remember(identity: Identity, provider: Provider, candidate: Candidate | undefined): Promise<void> {
+    return candidate ? this.cache.putFound(identity, provider.id, found(candidate)) : this.cache.putNone(provider.id, identity);
+  }
+
+  /** Takes in an answer nobody is waiting for: its pause, or what it found. */
+  private async learn(identity: Identity, track: Track, provider: Provider, answer: Answer): Promise<void> {
+    if (answer.status === 'failed') {
+      this.health.failed(provider.id, answer.error, answer.retryAfterMs);
+      return;
+    }
+    this.health.succeeded(provider.id);
+    const passed: Array<Ranked & { candidate: Candidate }> = [];
+    for (const candidate of answer.status === 'found' ? answer.candidates : []) {
+      const verdict = judge(track, candidate.claim, candidate.document);
+      if (accepted(verdict) && !isEmpty(candidate.document)) {
+        passed.push({ candidate, timing: candidate.document.timing, priority: provider.priority, score: verdict.score });
+      }
+    }
+    await this.remember(identity, provider, best(passed)?.candidate);
+  }
+
+  /** One provider, with its own time limit. It never rejects. */
+  private async ask(provider: Provider, track: Track, signal: AbortSignal): Promise<Answer> {
+    let alarm: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Answer>(resolve => {
+      alarm = setTimeout(() => resolve(failed(`${provider.name} did not answer in time`)), this.providerTimeoutMs);
+    });
+    try {
+      return await Promise.race([provider.lookup(track, signal), late]);
+    } catch (error) {
+      return failed(error instanceof Error ? error.message : String(error));
+    } finally {
+      clearTimeout(alarm);
+    }
+  }
+}
+
+function found(candidate: Candidate): Found {
+  return candidate.raw === undefined ? { claim: candidate.claim, document: candidate.document } : { claim: candidate.claim, document: candidate.document, raw: candidate.raw };
+}

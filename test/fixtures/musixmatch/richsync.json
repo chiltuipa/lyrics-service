@@ -1,0 +1,18 @@
+{
+ "message": {
+  "header": {
+   "status_code": 200,
+   "execute_time": 0.01
+  },
+  "body": {
+   "richsync": {
+    "richsync_id": 1,
+    "restricted": 0,
+    "richsync_body": "[{\"ts\": 4.2, \"te\": 6.8, \"l\": [{\"c\": \"Stay\", \"o\": 0}, {\"c\": \" \", \"o\": 0.5}, {\"c\": \"until\", \"o\": 0.6}, {\"c\": \" \", \"o\": 1.1}, {\"c\": \"the\", \"o\": 1.2}, {\"c\": \" \", \"o\": 1.5}, {\"c\": \"morning\", \"o\": 1.55}], \"x\": \"Stay until the morning\"}, {\"ts\": 6.8, \"te\": 7.0, \"l\": [], \"x\": \"\"}, {\"ts\": 8.0, \"te\": 10.5, \"l\": [{\"c\": \"Placeholder\", \"o\": 0}, {\"c\": \" \", \"o\": 0.9}, {\"c\": \"words\", \"o\": 1.0}], \"x\": \"Placeholder words\"}]",
+    "richsync_length": 7,
+    "richssync_language": "en",
+    "lyrics_copyright": "Placeholder copyright"
+   }
+  }
+ }
+}

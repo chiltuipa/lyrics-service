@@ -1,0 +1,38 @@
+# lyrics.chilpa.app is the only address, and it is a contract, not a host:
+# released Chilpa builds carry it written in the code. Today a Cloudflare
+# Worker answers there; `src/daemon.ts` serves the same contract from any
+# machine with Node.
+name = "chilpa-lyrics"
+main = "src/worker.ts"
+compatibility_date = "2026-09-23"
+
+# The first deploy creates the DNS record and the certificate; chilpa.app
+# must be a zone on the same Cloudflare account. This worker is its own:
+# nothing here goes through api.chilpa.app.
+routes = [
+  { pattern = "lyrics.chilpa.app", custom_domain = true }
+]
+
+# No second address a build could end up depending on.
+workers_dev = false
+preview_urls = false
+
+# Runs the worker near the providers it asks instead of near the caller.
+[placement]
+mode = "smart"
+
+[observability]
+enabled = true
+
+# The cache: what each provider answered for each song. Created once with
+#   npx wrangler d1 create chilpa-lyrics
+# The table is made by the worker the first time it runs.
+[[d1_databases]]
+binding = "CACHE"
+database_name = "chilpa-lyrics"
+database_id = "REPLACE-WITH-D1-ID"
+
+# Secrets, never in this file:
+# - MUSIXMATCH_API_KEY: the key of Chilpa's Musixmatch application. Without
+#   it Musixmatch is listed as unconfigured and the other providers answer.
+#   `npx wrangler secret put MUSIXMATCH_API_KEY`

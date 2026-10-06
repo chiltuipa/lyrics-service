@@ -1,0 +1,17 @@
+{
+ "message": {
+  "header": {
+   "status_code": 200,
+   "execute_time": 0.01
+  },
+  "body": {
+   "subtitle": {
+    "subtitle_id": 2,
+    "restricted": 0,
+    "subtitle_body": "[00:04.20] Stay until the morning\n[00:06.80] \n[00:08.00] Placeholder words\n",
+    "subtitle_length": 7,
+    "subtitle_language": "en"
+   }
+  }
+ }
+}

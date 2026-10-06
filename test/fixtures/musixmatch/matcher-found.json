@@ -1,0 +1,25 @@
+{
+ "message": {
+  "header": {
+   "status_code": 200,
+   "execute_time": 0.01
+  },
+  "body": {
+   "track": {
+    "track_id": 900001,
+    "commontrack_id": 800001,
+    "track_name": "Small Hours",
+    "artist_name": "Example Artist",
+    "album_name": "Example Album",
+    "track_isrc": "QZES72500001",
+    "track_length": 7,
+    "instrumental": 0,
+    "restricted": 0,
+    "has_lyrics": 1,
+    "has_subtitles": 1,
+    "has_richsync": 1,
+    "explicit": 0
+   }
+  }
+ }
+}

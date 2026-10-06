@@ -1,0 +1,163 @@
+# Chilpa Lyrics
+
+The service at `https://lyrics.chilpa.app`: one HTTP contract in front of
+several lyrics providers. Chilpa asks it for the lyrics of a track that has
+none of its own (no file next to it, no tags, nothing from its source); the
+service asks the providers, checks that what comes back is that song, and
+answers with the best of it in the shape Chilpa draws.
+
+The address is a contract, not a host. A Cloudflare Worker answers there
+today (`src/worker.ts`); `src/daemon.ts` serves the same thing from any
+machine with Node. Chilpa cannot tell which one it is talking to.
+
+It is separate from `api.chilpa.app` and shares nothing with it.
+
+## The contract
+
+Every request needs `User-Agent: Chilpa...`; anything else gets 403. That is
+not authentication, it keeps the service from being used by accident.
+
+### `POST /v1/lyrics/resolve`
+
+```json
+{
+  "schema": 1,
+  "track": {
+    "title": "Wasted Years",
+    "artist": "Iron Maiden",
+    "album": "Somewhere in Time",
+    "duration_ms": 306000,
+    "isrc": "GBAYE8500152",
+    "mbid": "..."
+  },
+  "preferences": { "minimum_sync": "unsynced", "language": null }
+}
+```
+
+`title` and `artist` are required; everything else is optional and should be
+sent whenever it is known: the length and the ISRC are what keep another
+recording's lyrics out. `minimum_sync` is `unsynced`, `line`, `word` or
+`syllable`; lyrics timed less finely are not an answer. `language` is
+reserved for translations.
+
+Three outcomes, never folded into each other:
+
+| Outcome | HTTP | Body |
+| --- | --- | --- |
+| Found | 200 | `{"schema":1,"status":"found","document":{...}}` |
+| None | 200 | `{"schema":1,"status":"none"}` |
+| Failed | 503 + `Retry-After` | `{"schema":1,"error":"...","detail":"..."}` |
+
+"None" means every provider that could answer said it has no lyrics for that
+song. "Failed" means no acceptable lyrics were found and somebody who might
+have had them could not be asked; it is safe to ask again after
+`Retry-After`, and it must not be remembered as "none". A request that cannot
+be read is 400 with the reason, a client over the rate limit is 429.
+
+The `document` is Chilpa's lyrics document (`src/model/document.ts`): lines,
+each with an optional start and end in milliseconds and optional timed
+segments (words or syllables); `timing` is the finest level any line
+reaches, read from the lines themselves. `document.source` says which
+provider gave it and what recording that provider said it was for:
+
+```json
+"source": { "provider": "lrclib", "name": "LRCLIB",
+            "claim": { "title": "...", "artist": "...", "album": "...", "duration_ms": 307000, "isrc": "..." } }
+```
+
+`test/golden/*.json` are whole request and answer pairs. This repository's
+tests make them and Chilpa's client tests read them.
+
+### `GET /v1/health`
+
+The providers, in priority order, each `ok`, `paused` (with
+`retry_after_ms` and the last error) or `unconfigured`.
+
+## How a track is resolved
+
+`src/resolver/resolver.ts`:
+
+1. The cache is read: what each provider already answered for the song.
+2. The providers that could still improve on it are asked at once.
+3. Every candidate is judged against the track (`src/matching/judge.ts`)
+   before anything else: a different ISRC is rejected, timed lyrics more than
+   two seconds off the track's length are rejected, lyrics still singing ten
+   seconds after the track ends are rejected, and the names must score 0.70
+   or more.
+4. Among what passed: the finest timing wins (syllable, word, line,
+   unsynced), then the provider's priority, then the better match
+   (`src/ranking/rank.ts`). The first provider to answer does not win by
+   being first, and no result is taken because it was first in a list.
+5. Waiting stops when no provider still to answer could change the winner.
+
+A provider answers found, none or failed (`src/providers/provider.ts`). A
+failure pauses that provider for the time it asked for, or for a time that
+doubles with each failure in a row (`src/resolver/health.ts`), and is never
+written to the cache.
+
+## Providers
+
+| Priority | Provider | Finest | Needs |
+| --- | --- | --- | --- |
+| 1 | LRCLIB (`src/providers/lrclib`) | word | nothing |
+| 2 | Musixmatch (`src/providers/musixmatch`) | word | `MUSIXMATCH_API_KEY` |
+
+Priority only breaks a tie between providers whose lyrics are timed equally
+finely. It is set in `src/service.ts`.
+
+LRCLIB brings its best form per record: the Lyricsfile when it times the
+words, else the LRC, else the plain text.
+
+Musixmatch is reached through its documented API (`matcher.track.get`, then
+`track.richsync.get`, `track.subtitle.get` or `track.lyrics.get`). Without a
+key it is listed as `unconfigured` and the service answers with the others.
+A key whose plan does not include a form (403) falls back on the next form.
+An excerpt marked "not for commercial use" is not served as the song's
+lyrics.
+
+A new provider is a folder under `src/providers/` implementing `Provider`,
+plus a line in `src/service.ts`. Nothing in Chilpa changes.
+
+## The cache
+
+`src/cache/cache.ts` is the interface; the resolver knows nothing else. One
+row per song and provider: that provider's best candidate, with what it sent
+as it came, or the fact that it had none.
+
+- `MemoryCache`: tests, and a run without storage.
+- `SqlCache`: SQLite statements over a two-method driver. D1 in the Worker,
+  a SQLite file in the daemon.
+
+Found rows are served for 30 days before the provider is asked again (the
+old row keeps answering meanwhile); "none" is believed for 2 days. Rows
+carry the version of the reader that made them (`PARSER_VERSION`); after a
+bump, old rows are read again from what the provider sent.
+
+## Running it
+
+```sh
+npm install
+npm test          # everything, no network
+npm run check     # types
+```
+
+As a Worker:
+
+```sh
+npx wrangler d1 create chilpa-lyrics     # once; put the id in wrangler.toml
+npx wrangler deploy
+npx wrangler secret put MUSIXMATCH_API_KEY
+sh test/smoke.sh https://lyrics.chilpa.app
+```
+
+As a daemon:
+
+```sh
+PORT=8787 LYRICS_DB=./cache.db MUSIXMATCH_API_KEY=... node src/daemon.ts
+sh test/smoke.sh http://127.0.0.1:8787
+```
+
+It listens on 127.0.0.1 unless `HOST` says otherwise; put a reverse proxy
+with TLS in front of it.
+
+`test/smoke.sh` goes out to the real providers.

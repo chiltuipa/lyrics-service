@@ -1,0 +1,38 @@
+/**
+ * The service as a Cloudflare Worker, at lyrics.chilpa.app.
+ *
+ * Everything here is the runtime's: the D1 database behind the cache, the
+ * secrets, the client's address and the work allowed to outlive a response.
+ * The service itself is `handle`.
+ */
+
+import { handle, json } from './api/handler.ts';
+import type { Service } from './api/handler.ts';
+import { MemoryCache } from './cache/memory.ts';
+import { SqlCache, d1 } from './cache/sql.ts';
+import { build } from './service.ts';
+
+export interface Env {
+  /** The cache. Without the binding, the cache lives in memory. */
+  CACHE?: D1Database;
+  /** Set with `wrangler secret put MUSIXMATCH_API_KEY`. */
+  MUSIXMATCH_API_KEY?: string;
+}
+
+let service: Service | undefined;
+
+export default {
+  async fetch(request, env, ctx): Promise<Response> {
+    service ??= build({
+      cache: env.CACHE ? new SqlCache(d1(env.CACHE)) : new MemoryCache(),
+      musixmatchApiKey: env.MUSIXMATCH_API_KEY
+    });
+    try {
+      const client = request.headers.get('CF-Connecting-IP') || 'unknown';
+      return await handle(request, service, client, work => ctx.waitUntil(work.catch(error => console.error('cache:', error))));
+    } catch (error) {
+      console.error('Worker error:', error);
+      return json({ error: 'Internal server error' }, 500);
+    }
+  }
+} satisfies ExportedHandler<Env>;

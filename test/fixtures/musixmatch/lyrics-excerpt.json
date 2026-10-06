@@ -1,0 +1,17 @@
+{
+ "message": {
+  "header": {
+   "status_code": 200,
+   "execute_time": 0.01
+  },
+  "body": {
+   "lyrics": {
+    "lyrics_id": 3,
+    "restricted": 0,
+    "instrumental": 0,
+    "lyrics_body": "Stay until the morning\n...\n\n******* This Lyrics is NOT for Commercial use *******\n(1409624942950)",
+    "lyrics_language": "en"
+   }
+  }
+ }
+}
