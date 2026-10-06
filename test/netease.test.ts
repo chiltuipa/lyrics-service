@@ -65,6 +65,19 @@ test('characters written without spaces are words', () => {
   assert.equal(doc.lines[0]?.segments?.length, 3);
 });
 
+test('credits stamped like sung lines are credits too', () => {
+  const doc = yrc([
+    '[0,1000](0,300,0)作词(300,100,0) : (400,600,0)First Writer/Second Writer',
+    '[1000,1000](1000,300,0)作曲(1300,100,0) : (1400,600,0)A Composer',
+    '[2000,500](2000,250,0)编曲(2250,50,0) : (2300,200,0)An Arranger',
+    '[4200,2600](4200,600,0)Stay (4800,600,0)until (5400,350,0)the (5750,1050,0)morning'
+  ].join('\n'))!;
+  assert.deepEqual(doc.lines.map(l => l.text), ['Stay until the morning'], 'only what is sung is a line');
+  assert.deepEqual(doc.credits, [
+    { name: 'First Writer', role: 'lyricist' }, { name: 'Second Writer', role: 'lyricist' }, { name: 'A Composer', role: 'composer' }
+  ]);
+});
+
 test('lines of credits are not lyrics', () => {
   assert.deepEqual(creditsOf(' 作词 : A/B'), [{ name: 'A', role: 'lyricist' }, { name: 'B', role: 'lyricist' }]);
   assert.deepEqual(creditsOf('编曲：Somebody'), [], 'nobody keeps the arranger, and it is still not a line sung');

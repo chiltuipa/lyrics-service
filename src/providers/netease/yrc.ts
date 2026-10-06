@@ -135,6 +135,13 @@ export function yrc(text: string): Document | undefined {
     if (timed.length === 0 && whole === '') {
       continue;
     }
+    // The credits also come stamped like sung lines, word by word: "作曲 :
+    // Somebody" at second zero. They are credits all the same.
+    const stated = creditsOf(whole);
+    if (stated) {
+      credits.push(...stated);
+      continue;
+    }
     const line: Line = { start_ms: start, end_ms: start + Number(stamped[2]), text: whole };
     if (timed.length > 0) {
       line.segments = timed;
