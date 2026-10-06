@@ -1,0 +1,56 @@
+{
+ "code": 0,
+ "data": {
+  "album": {
+   "count": 0,
+   "itemlist": [],
+   "name": "专辑",
+   "order": 2,
+   "type": 3
+  },
+  "mv": {
+   "count": 0,
+   "itemlist": [],
+   "name": "MV",
+   "order": 3,
+   "type": 4
+  },
+  "singer": {
+   "count": 0,
+   "itemlist": [],
+   "name": "歌手",
+   "order": 1,
+   "type": 2
+  },
+  "song": {
+   "count": 3,
+   "itemlist": [
+    {
+     "docid": "100000001",
+     "id": "100000001",
+     "mid": "000aaaaaaaaaa1",
+     "name": "Small Hours",
+     "singer": "Example Artist"
+    },
+    {
+     "docid": "100000002",
+     "id": "100000002",
+     "mid": "000aaaaaaaaaa2",
+     "name": "Small Hours (Live)",
+     "singer": "Example Artist"
+    },
+    {
+     "docid": "100000003",
+     "id": "100000003",
+     "mid": "000aaaaaaaaaa3",
+     "name": "Small Hours Demo",
+     "singer": "Somebody Else"
+    }
+   ],
+   "name": "单曲",
+   "order": 0,
+   "type": 1
+  }
+ },
+ "subcode": 0
+}

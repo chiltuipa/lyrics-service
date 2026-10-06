@@ -1,0 +1,38 @@
+{
+ "sgc": false,
+ "sfy": false,
+ "qfy": false,
+ "transUser": {
+  "id": 808970,
+  "status": 99,
+  "demand": 1,
+  "userid": 1,
+  "nickname": "placeholder",
+  "uptime": 1444474720208
+ },
+ "lrc": {
+  "version": 12,
+  "lyric": "[00:00.000] 作词 : First Writer/Second Writer\n[00:00.212] 作曲 : A Composer\n[00:00.424] 编曲 : An Arranger\n[00:04.20]Stay until the morning\n[00:06.80]\n[00:08.00]Placeholder words\n"
+ },
+ "klyric": {
+  "version": 0,
+  "lyric": ""
+ },
+ "tlyric": {
+  "version": 4,
+  "lyric": "[by:placeholder]\n[00:04.20]占位符一\n[00:08.00]占位符二\n"
+ },
+ "romalrc": {
+  "version": 0,
+  "lyric": ""
+ },
+ "yrc": {
+  "version": 4,
+  "lyric": "{\"t\":0,\"c\":[{\"tx\":\"作词: \"},{\"tx\":\"First Writer\"},{\"tx\":\"/\"},{\"tx\":\"Second Writer\"}]}\n{\"t\":212,\"c\":[{\"tx\":\"作曲: \"},{\"tx\":\"A Composer\"}]}\n[3740,3060](3740,600,0)Stay (4340,500,0)until (4840,350,0)the (5190,1210,0)morning(6400,400,0), (6800,0,0)\n[7600,2900](7600,900,0)Place(8500,500,0)holder (9000,1500,0)words\n"
+ },
+ "ytlrc": {
+  "version": 3,
+  "lyric": "[00:03.740]占位符一\n[00:07.600]占位符二\n"
+ },
+ "code": 200
+}

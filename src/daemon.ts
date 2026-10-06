@@ -3,6 +3,8 @@
  *
  *   PORT=8787 LYRICS_DB=/var/lib/chilpa-lyrics/cache.db node src/daemon.ts
  *
+ * MUSIXMATCH_API_KEY and DISABLED_PROVIDERS mean what they mean in the Worker.
+ *
  * The same contract as the Worker, served by the same `handle`. The cache
  * is a SQLite file (LYRICS_DB), or memory without one. HOST defaults to
  * 127.0.0.1: put a reverse proxy with TLS in front of it.
@@ -36,7 +38,8 @@ const port = Number(process.env.PORT ?? '8787');
 const host = process.env.HOST ?? '127.0.0.1';
 const service = build({
   cache: process.env.LYRICS_DB ? new SqlCache(sqlite(process.env.LYRICS_DB)) : new MemoryCache(),
-  musixmatchApiKey: process.env.MUSIXMATCH_API_KEY
+  musixmatchApiKey: process.env.MUSIXMATCH_API_KEY,
+  disabled: process.env.DISABLED_PROVIDERS
 });
 
 createServer(async (incoming, outgoing) => {

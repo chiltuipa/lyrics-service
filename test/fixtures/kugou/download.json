@@ -1,0 +1,11 @@
+{
+ "status": 200,
+ "info": "OK",
+ "error_code": 0,
+ "fmt": "krc",
+ "contenttype": 0,
+ "_source": "bss",
+ "charset": "",
+ "content": "@CONTENT@",
+ "id": "500000002"
+}

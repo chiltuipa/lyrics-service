@@ -1,0 +1,7 @@
+{
+ "retcode": 0,
+ "code": 0,
+ "subcode": 0,
+ "lyric": "[ti:Small Hours]\n[ar:Example Artist]\n[al:Example Album]\n[by:]\n[offset:0]\n[00:00.00]Small Hours - Example Artist\n[00:00.50]Lyrics by：A Writer\n[00:00.80]Composed by：A Composer/Another One\n[00:04.20]Stay until the morning\n[00:08.00]Don&apos;t count the placeholder words\n[00:12.00]Third placeholder line\n",
+ "trans": "[ti:Small Hours]\n[ar:Example Artist]\n[00:00.00]\n[00:00.50]//\n[00:04.20]第一行占位符\n[00:08.00]第二行占位符\n[00:12.00]//\n"
+}

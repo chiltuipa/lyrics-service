@@ -1,0 +1,30 @@
+{
+ "sgc": false,
+ "sfy": false,
+ "qfy": false,
+ "transUser": {
+  "id": 808970,
+  "status": 99,
+  "demand": 1,
+  "userid": 1,
+  "nickname": "placeholder",
+  "uptime": 1444474720208
+ },
+ "lrc": {
+  "version": 12,
+  "lyric": "[00:00.000] 作词 : First Writer/Second Writer\n[00:00.212] 作曲 : A Composer\n[00:00.424] 编曲 : An Arranger\n[00:04.20]Stay until the morning\n[00:06.80]\n[00:08.00]Placeholder words\n"
+ },
+ "klyric": {
+  "version": 0,
+  "lyric": ""
+ },
+ "tlyric": {
+  "version": 4,
+  "lyric": "[by:placeholder]\n[00:04.20]占位符一\n[00:08.00]占位符二\n"
+ },
+ "romalrc": {
+  "version": 25,
+  "lyric": "[00:04.20]pureisuhoruda ichi\n[00:08.00]pureisuhoruda ni\n"
+ },
+ "code": 200
+}

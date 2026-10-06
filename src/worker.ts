@@ -17,6 +17,8 @@ export interface Env {
   CACHE?: D1Database;
   /** Set with `wrangler secret put MUSIXMATCH_API_KEY`. */
   MUSIXMATCH_API_KEY?: string;
+  /** Providers left out, by id: `DISABLED_PROVIDERS = "netease qq"`. */
+  DISABLED_PROVIDERS?: string;
 }
 
 let service: Service | undefined;
@@ -25,7 +27,8 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     service ??= build({
       cache: env.CACHE ? new SqlCache(d1(env.CACHE)) : new MemoryCache(),
-      musixmatchApiKey: env.MUSIXMATCH_API_KEY
+      musixmatchApiKey: env.MUSIXMATCH_API_KEY,
+      disabled: env.DISABLED_PROVIDERS
     });
     try {
       const client = request.headers.get('CF-Connecting-IP') || 'unknown';

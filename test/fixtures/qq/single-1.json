@@ -1,0 +1,33 @@
+{
+ "code": 0,
+ "data": [
+  {
+   "id": 100000001,
+   "mid": "000aaaaaaaaaa1",
+   "name": "Small Hours",
+   "title": "Small Hours (Placeholder Remaster)",
+   "subtitle": "",
+   "interval": 7,
+   "language": 5,
+   "isonly": 0,
+   "singer": [
+    {
+     "id": 1,
+     "mid": "000singer00001",
+     "name": "Example Artist"
+    }
+   ],
+   "album": {
+    "id": 2,
+    "mid": "000album000001",
+    "name": "Example Album"
+   }
+  }
+ ],
+ "url": {},
+ "url1": {},
+ "extra_data": [],
+ "joox": 0,
+ "joox_login": 0,
+ "msgid": 0
+}

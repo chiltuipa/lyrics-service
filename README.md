@@ -101,13 +101,22 @@ written to the cache.
 
 ## Providers
 
-| Priority | Provider | Finest | Needs |
-| --- | --- | --- | --- |
-| 1 | LRCLIB (`src/providers/lrclib`) | word | nothing |
-| 2 | Musixmatch (`src/providers/musixmatch`) | word | `MUSIXMATCH_API_KEY` |
+| Priority | Provider | Finest | Layers | Needs |
+| --- | --- | --- | --- | --- |
+| 1 | LRCLIB (`src/providers/lrclib`) | word | | nothing |
+| 2 | Musixmatch (`src/providers/musixmatch`) | word | | `MUSIXMATCH_API_KEY` |
+| 3 | AMLL TTML DB (`src/providers/amll`) | syllable | translation, romanization | nothing |
+| 4 | NetEase Cloud Music (`src/providers/netease`) | word | translation (zh), romanization | nothing |
+| 5 | QQ Music (`src/providers/qq`) | line | translation (zh) | nothing |
+| 6 | Kugou (`src/providers/kugou`) | word | translation (zh), romanization | nothing |
 
 Priority only breaks a tie between providers whose lyrics are timed equally
 finely. It is set in `src/service.ts`.
+
+`DISABLED_PROVIDERS` (a variable, ids separated by commas or spaces) leaves
+providers out: for one that stops answering from where the service runs. A
+provider left out is not asked and not listed, and its silence does not turn
+"none" into a failure, which a provider that keeps failing does.
 
 LRCLIB brings its best form per record: the Lyricsfile when it times the
 words, else the LRC, else the plain text.
@@ -118,6 +127,23 @@ key it is listed as `unconfigured` and the service answers with the others.
 A key whose plan does not include a form (403) falls back on the next form.
 An excerpt marked "not for commercial use" is not served as the song's
 lyrics.
+
+AMLL TTML DB is a public repository of TTML files timed by hand. Its index
+(one line per song, with names, ISRCs and the file) is downloaded once per
+running instance and kept for six hours; a lookup scans it for the title or
+the ISRC and fetches at most three files. Its files do not state the length
+of the audio, so its candidates are judged on ISRC or names.
+
+NetEase, QQ Music and Kugou are asked the way any anonymous client asks
+them: their public search and lyrics endpoints, with this service's own
+User-Agent, no account, no cookie and no signed request. What they only give
+to signed requests is not fetched: QQ's lyrics by word are out for that
+reason, and QQ sends a plain `Referer` on its one lyrics request because
+that endpoint asks for it. NetEase and Kugou give words unencrypted.
+
+Translations and romanizations travel as `layers` of the document: each
+says its kind and language and, for each of its lines, the position of the
+line it sits on.
 
 A new provider is a folder under `src/providers/` implementing `Provider`,
 plus a line in `src/service.ts`. Nothing in Chilpa changes.

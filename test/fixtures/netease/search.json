@@ -1,0 +1,221 @@
+{
+ "result": {
+  "songs": [
+   {
+    "id": 101,
+    "name": "Small Hours",
+    "artists": [
+     {
+      "id": 9000,
+      "name": "Example Artist",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     }
+    ],
+    "album": {
+     "id": 7101,
+     "name": "Example Album",
+     "artist": {
+      "id": 0,
+      "name": "",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     "publishTime": 915120000000,
+     "size": 8,
+     "copyrightId": 14002,
+     "status": 1,
+     "picId": 1,
+     "mark": 0
+    },
+    "duration": 314000,
+    "copyrightId": 14002,
+    "status": 0,
+    "alias": [],
+    "rtype": 0,
+    "ftype": 0,
+    "mvid": 0,
+    "fee": 8,
+    "rUrl": null,
+    "mark": 17180139520
+   },
+   {
+    "id": 102,
+    "name": "Small Hours",
+    "artists": [
+     {
+      "id": 9000,
+      "name": "Example Artist",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     }
+    ],
+    "album": {
+     "id": 7102,
+     "name": "Example Album",
+     "artist": {
+      "id": 0,
+      "name": "",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     "publishTime": 915120000000,
+     "size": 8,
+     "copyrightId": 14002,
+     "status": 1,
+     "picId": 1,
+     "mark": 0
+    },
+    "duration": 7200,
+    "copyrightId": 14002,
+    "status": 0,
+    "alias": [],
+    "rtype": 0,
+    "ftype": 0,
+    "mvid": 0,
+    "fee": 8,
+    "rUrl": null,
+    "mark": 17180139520
+   },
+   {
+    "id": 103,
+    "name": "Small Hours (Live)",
+    "artists": [
+     {
+      "id": 9000,
+      "name": "Example Artist",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     {
+      "id": 9001,
+      "name": "A Guest",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     }
+    ],
+    "album": {
+     "id": 7103,
+     "name": "Example Album",
+     "artist": {
+      "id": 0,
+      "name": "",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     "publishTime": 915120000000,
+     "size": 8,
+     "copyrightId": 14002,
+     "status": 1,
+     "picId": 1,
+     "mark": 0
+    },
+    "duration": 250000,
+    "copyrightId": 14002,
+    "status": 0,
+    "alias": [],
+    "rtype": 0,
+    "ftype": 0,
+    "mvid": 0,
+    "fee": 8,
+    "rUrl": null,
+    "mark": 17180139520
+   },
+   {
+    "id": 104,
+    "name": "Small Hours",
+    "artists": [
+     {
+      "id": 9000,
+      "name": "Example Artist",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     }
+    ],
+    "album": {
+     "id": 7104,
+     "name": "Example Album",
+     "artist": {
+      "id": 0,
+      "name": "",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "img1v1Url": "https://example.invalid/a.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     "publishTime": 915120000000,
+     "size": 8,
+     "copyrightId": 14002,
+     "status": 1,
+     "picId": 1,
+     "mark": 0
+    },
+    "duration": 7900,
+    "copyrightId": 14002,
+    "status": 0,
+    "alias": [],
+    "rtype": 0,
+    "ftype": 0,
+    "mvid": 0,
+    "fee": 8,
+    "rUrl": null,
+    "mark": 17180139520
+   }
+  ],
+  "hasMore": true,
+  "songCount": 4
+ },
+ "code": 200
+}

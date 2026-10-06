@@ -161,7 +161,7 @@ test('the SQL cache keeps found and none, per provider and length', async () => 
 
 test('the standalone daemon speaks the same contract', async t => {
   const port = 20_000 + Math.floor(Math.random() * 20_000);
-  const daemon = spawn(process.execPath, [join(HERE, '..', 'src', 'daemon.ts')], { env: { ...process.env, PORT: String(port), LYRICS_DB: ':memory:' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const daemon = spawn(process.execPath, [join(HERE, '..', 'src', 'daemon.ts')], { env: { ...process.env, PORT: String(port), LYRICS_DB: ':memory:', DISABLED_PROVIDERS: 'qq, nobody' }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => daemon.kill());
   await new Promise<void>((resolve, reject) => {
     daemon.stdout.once('data', () => resolve());
@@ -172,7 +172,7 @@ test('the standalone daemon speaks the same contract', async t => {
   const root = await fetch(`${base}/`, { headers });
   assert.equal((await root.json() as { service: string }).service, 'Chilpa Lyrics');
   const health = await (await fetch(`${base}/v1/health`, { headers })).json() as { providers: Array<{ id: string; state: string }> };
-  assert.deepEqual(health.providers.map(p => [p.id, p.state]), [['lrclib', 'ok'], ['musixmatch', 'unconfigured']]);
+  assert.deepEqual(health.providers.map(p => [p.id, p.state]), [['lrclib', 'ok'], ['musixmatch', 'unconfigured'], ['amll', 'ok'], ['netease', 'ok'], ['kugou', 'ok']], 'in priority order, without the one left out');
   const bad = await fetch(`${base}/v1/lyrics/resolve`, { method: 'POST', headers, body: '{"schema":1}' });
   assert.equal(bad.status, 400);
   assert.equal((await fetch(`${base}/v1/lyrics/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'curl/8' }, body: '{}' })).status, 403);

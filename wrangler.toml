@@ -36,3 +36,8 @@ database_id = "a1741cb7-6723-4f0e-b4f7-1fa2bc932a5a"
 # - MUSIXMATCH_API_KEY: the key of Chilpa's Musixmatch application. Without
 #   it Musixmatch is listed as unconfigured and the other providers answer.
 #   `npx wrangler secret put MUSIXMATCH_API_KEY`
+
+# Variables:
+# - DISABLED_PROVIDERS: ids of providers left out, such as "netease qq", for
+#   one that does not answer from Cloudflare's addresses. Set it under
+#   [vars] here and deploy.
