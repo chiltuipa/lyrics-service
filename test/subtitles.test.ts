@@ -28,6 +28,18 @@ test('lyrics that are not a subtitle file are left to whoever reads lyrics', () 
   assert.equal(subtitles('1\n00:00:04,560 --> 00:00:08,170\nOnly one cue\n'), undefined, 'one cue is a coincidence');
 });
 
+test('a record whose synced lyrics are a subtitle file comes out timed', () => {
+  const one = candidate({ trackName: 'A Song', artistName: 'Someone', duration: 229, hasWordSync: false, syncedLyrics: SRT, plainLyrics: 'Placeholder first line\nPlaceholder second line in two rows' });
+  assert.equal(one?.document.timing, 'line', 'the times are in it, only not written as LRC');
+  assert.deepEqual([one?.document.lines[0]?.start_ms, one?.document.lines[0]?.end_ms], [4_560, 8_170]);
+  assert.equal(one?.document.lines.length, 3);
+});
+
+test('synced lyrics with no time in them give way to the plain text', () => {
+  const one = candidate({ trackName: 'A Song', artistName: 'Someone', syncedLyrics: 'Chorus x2\n(repeat)', plainLyrics: 'The words\nas they are sung' });
+  assert.deepEqual(one?.document.lines.map(l => l.text), ['The words', 'as they are sung']);
+});
+
 test('a record whose plain lyrics are a subtitle file comes out timed', () => {
   const one = candidate({ trackName: 'A Song', artistName: 'Someone', duration: 229, instrumental: false, hasWordSync: false, syncedLyrics: null, plainLyrics: SRT });
   assert.equal(one?.document.timing, 'line');

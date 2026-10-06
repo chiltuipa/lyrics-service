@@ -66,12 +66,17 @@ export function candidate(record: unknown): Candidate | undefined {
     document = lyricsfile(file);
   }
   const synced = stated(record, 'syncedLyrics');
-  if (!document && synced !== undefined) {
-    document = parseLrc(synced);
-  }
   const plain = stated(record, 'plainLyrics');
+  if (!document && synced !== undefined) {
+    // Some records carry a subtitle file where the LRC should be. It has
+    // no LRC stamp, so read as LRC it is counters and arrows as text.
+    document = subtitles(synced) ?? parseLrc(synced);
+    // "Synced" lyrics with no time in them say less than the plain text.
+    if (document.timing === 'unsynced' && plain !== undefined) {
+      document = undefined;
+    }
+  }
   if (!document && plain !== undefined) {
-    // Some records carry a subtitle file where the text should be.
     document = subtitles(plain) ?? plainLyrics(plain);
   }
   if (!document || isEmpty(document)) {
