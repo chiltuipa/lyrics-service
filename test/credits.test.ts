@@ -11,6 +11,12 @@ test('a run of credits at the end is not lyrics', () => {
   assert.deepEqual(withoutClosingCredits(doc).lines.map(l => l.text), ['First sung line', 'Second sung line']);
 });
 
+test('a closing note without a label goes with the run', () => {
+  const doc = parseLrc(`${SUNG}[00:09.00]Drums : A Drummer\n[00:10.00]Vocals : A Singer\n[00:11.00]Recorded at A Studio, Another Studio\n[00:12.00]\u2117 A Label\n`);
+  assert.deepEqual(withoutClosingCredits(doc).lines.map(l => l.text), ['First sung line', 'Second sung line']);
+  assert.equal(withoutClosingCredits(parseLrc(`${SUNG}[00:09.00]Recorded my heart on tape\n`)).lines.length, 3, 'a sung line that only begins like one stays');
+});
+
 test('a single closing credit goes only when it names a job', () => {
   assert.equal(withoutClosingCredits(parseLrc(`${SUNG}[00:09.00]Mixed by: Somebody\n`)).lines.length, 2);
   assert.equal(withoutClosingCredits(parseLrc(`${SUNG}[00:09.00]She said: stay\n`)).lines.length, 3, 'a sung line may carry a colon');

@@ -22,7 +22,7 @@ import { fold } from '../matching/judge.ts';
 import type { Track } from '../matching/judge.ts';
 
 /** The version of the readers that turn a provider's answer into a document. */
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
 export interface Identity {
   key: string;
