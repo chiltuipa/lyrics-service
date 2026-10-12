@@ -4,7 +4,7 @@
  *   POST /v1/lyrics/resolve
  *   { "schema": 1,
  *     "track": { "title", "artist", "album"?, "duration_ms"?, "isrc"?, "mbid"? },
- *     "preferences": { "minimum_sync": "unsynced" | "line" | "word" | "syllable", "language": null | "es" } }
+ *     "preferences": { "minimum_sync": "unsynced" | "line" | "word" | "syllable", "language": null | "es", "providers"?: string[] } }
  *
  *   200 { "schema": 1, "status": "found", "document": { ... } }
  *   200 { "schema": 1, "status": "none" }
@@ -111,6 +111,13 @@ export function readRequest(body: unknown): ResolveRequest {
     const language = body.preferences.language;
     if (typeof language === 'string' && language.trim() !== '' && language.length <= 35) {
       preferences.language = language.trim();
+    }
+    const providers = body.preferences.providers;
+    if (providers !== undefined && providers !== null) {
+      if (!Array.isArray(providers) || providers.length > 16 || providers.some(id => typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id))) {
+        throw new BadRequest('preferences.providers must be a list of provider ids');
+      }
+      preferences.providers = [...new Set(providers)];
     }
   }
   return { track, preferences };

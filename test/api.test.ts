@@ -76,6 +76,19 @@ test('the least timing asked for is kept', async () => {
   assert.equal((await (await handle(post(asked), service([lines, words]))).json() as { document: { timing: string } }).document.timing, 'word');
 });
 
+test('only requested lyrics providers answer, including cached results', async () => {
+  const lines = new Fake('lines', 1, 'line', found(candidate(LINES)));
+  const words = new Fake('words', 2, 'word', found(candidate(WORDS)));
+  const one = service([lines, words]);
+  const request = (providers: string[]) => post({ ...SONG, preferences: { minimum_sync: 'unsynced', providers } });
+  const word = await (await handle(request(['words']), one)).json() as { document: { source: { provider: string } } };
+  assert.equal(word.document.source.provider, 'words');
+  const line = await (await handle(request(['lines']), one)).json() as { document: { source: { provider: string } } };
+  assert.equal(line.document.source.provider, 'lines');
+  const empty = await (await handle(request([]), one)).json() as { status: string };
+  assert.equal(empty.status, 'none');
+});
+
 test('a request that cannot be read is 400, with the reason', async () => {
   const one = service([new Fake('a', 1, 'line', none)]);
   const cases: Array<[unknown, RegExp]> = [
@@ -87,7 +100,8 @@ test('a request that cannot be read is 400, with the reason', async () => {
     [{ schema: 1, track: { title: '  ', artist: 'Someone' } }, /track\.title is required/],
     [{ schema: 1, track: { ...SONG.track, duration_ms: -5 } }, /duration_ms/],
     [{ schema: 1, track: { ...SONG.track, duration_ms: '200000' } }, /duration_ms/],
-    [{ ...SONG, preferences: { minimum_sync: 'karaoke' } }, /minimum_sync/]
+    [{ ...SONG, preferences: { minimum_sync: 'karaoke' } }, /minimum_sync/],
+    [{ ...SONG, preferences: { providers: ['Bad ID'] } }, /providers/]
   ];
   for (const [body, reason] of cases) {
     const response = await handle(post(body), one);

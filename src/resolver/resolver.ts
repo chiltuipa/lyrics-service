@@ -46,6 +46,8 @@ export interface Preferences {
   minimumSync: Timing;
   /** Reserved for translations; no provider uses it yet. */
   language?: string;
+  /** Provider ids allowed for this request. Omitted means all configured providers. */
+  providers?: string[];
 }
 
 export type Resolution =
@@ -97,7 +99,8 @@ export class Resolver {
 
   async resolve(track: Track, preferences: Preferences, defer: Defer = work => void work.catch(() => {})): Promise<Resolution> {
     const identity = identityOf(track);
-    const byId = new Map(this.providers.map(p => [p.id, p]));
+    const providers = preferences.providers === undefined ? this.providers : this.providers.filter(p => preferences.providers!.includes(p.id));
+    const byId = new Map(providers.map(p => [p.id, p]));
     const contenders: Contender[] = [];
     const failures: Failure[] = [];
     /** Providers whose answer for this song is known and still believed. */
@@ -166,7 +169,7 @@ export class Resolver {
     // 2. Who is asked.
     const reach = (p: Provider) => ({ finest: finest(p.capabilities), priority: p.priority });
     const asked: Provider[] = [];
-    for (const provider of this.providers) {
+    for (const provider of providers) {
       if (!provider.configured() || settled.has(provider.id)) {
         continue;
       }
