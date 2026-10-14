@@ -73,6 +73,24 @@ else
     expect 'a song nobody has is none, or a provider is down' 503 'could not be asked'
 fi
 
+TRANSLATE=/v1/lyrics/translate
+
+call "$UA" GET /v1/health
+expect 'health shows the translator' 200 '"translator":{'
+
+call "$UA" GET "$TRANSLATE"
+expect 'translate is a POST' 405
+
+call "$UA" POST "$TRANSLATE" '{"schema":1,"language":"es"}'
+expect 'a request without lines is refused' 400 'lines'
+
+call "$UA" POST "$TRANSLATE" '{"schema":1,"language":"es","from":"en","track":{"title":"Wasted Years","artist":"Iron Maiden"},"lines":["From the coast of gold, across the seven seas","I am travelling on, far and wide"]}'
+if [ "$STATUS" = 200 ]; then
+    expect 'two lines are translated, or there is no translator' 200 '"status":"'
+else
+    expect 'or the translator could not be asked' 503 'could not be asked'
+fi
+
 if [ "$FAILURES" -gt 0 ]; then
     echo "$FAILURES failed"
     exit 1

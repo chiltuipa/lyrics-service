@@ -72,10 +72,51 @@ provider gave it and what recording that provider said it was for:
 `test/golden/*.json` are whole request and answer pairs. This repository's
 tests make them and Chilpa's client tests read them.
 
+### `POST /v1/lyrics/translate`
+
+Lyrics Chilpa already has, translated line by line:
+
+```json
+{
+  "schema": 1,
+  "language": "es",
+  "from": "en",
+  "track": { "title": "Wasted Years", "artist": "Iron Maiden" },
+  "lines": ["From the coast of gold, across the seven seas", "I'm travelling on, far and wide"]
+}
+```
+
+`language` is the language wanted; `from`, the one sung, and `track` are
+optional and help the translator. At most 200 lines of 500 characters.
+
+| Outcome | HTTP | Body |
+| --- | --- | --- |
+| Found | 200 | `{"schema":1,"status":"found","layer":{"kind":"translation","language":"es","provider":"claude","lines":[{"line":0,"text":"..."}]}}` |
+| None | 200 | `{"schema":1,"status":"none"}` |
+| Failed | 503 + `Retry-After` | `{"schema":1,"error":"...","detail":"..."}` |
+
+The layer is a `Document.layers` entry, answering by position: `line` is
+the index into the lines sent. A line without letters is never translated,
+a line that repeats gets the same translation, and a translation that says
+the same as its original is left out. "None" means these lines have no
+translation here: the translator could not make one, or the service does
+not translate. "Failed" means the translator could not be asked (no key,
+no credit, a pause); ask again after `Retry-After`. A translation that
+takes longer than a few seconds goes on after a 503 with a short
+`Retry-After`, and the next request for the same lines finds it made.
+
+Translations are made by a Claude model (`claude-haiku-5-5` unless
+`TRANSLATION_MODEL` says otherwise) with the whole song in view, asked for
+one numbered line per numbered line, and kept by their lines and language.
+Without `ANTHROPIC_API_KEY` the translator is `unconfigured` and the
+endpoint answers "none"; `TRANSLATOR=off` leaves it out entirely. The
+secrets go in with `sh scripts/put-secrets.sh`.
+
 ### `GET /v1/health`
 
 The providers, in priority order, each `ok`, `paused` (with
-`retry_after_ms` and the last error) or `unconfigured`.
+`retry_after_ms` and the last error) or `unconfigured`; and the
+`translator`, with its model and the same states.
 
 ## How a track is resolved
 
