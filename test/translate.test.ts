@@ -126,3 +126,48 @@ test('without a model the translator is unconfigured and says so', async () => {
   assert.equal(translator.configured(), false);
   assert.equal(new Claude(new Scripted([]), 'test-model').configured(), true);
 });
+
+import { DatabaseSync } from 'node:sqlite';
+import type { Sql, Value } from '../src/cache/sql.ts';
+import { MemoryTranslations, SqlTranslations, keyOf } from '../src/translate/store.ts';
+import type { TranslationStore } from '../src/translate/store.ts';
+
+/** A SQLite file in memory as a driver, as the daemon wraps one. */
+function sqlite(): Sql {
+  const database = new DatabaseSync(':memory:');
+  const named = (params: Value[]) => Object.fromEntries(params.map((value, i) => [`?${i + 1}`, value]));
+  return {
+    async all(query, params) {
+      return database.prepare(query).all(named(params)) as Array<Record<string, unknown>>;
+    },
+    async run(query, params) {
+      database.prepare(query).run(named(params));
+    }
+  };
+}
+
+const LAYER = { kind: 'translation' as const, language: 'es', provider: 'claude', lines: [{ line: 0, text: 'Hola' }] };
+
+for (const [name, make] of [['memory', () => new MemoryTranslations()], ['sql', () => new SqlTranslations(sqlite())]] as Array<[string, () => TranslationStore]>) {
+  test(`${name}: a translation is kept by its lines and language, and found again as it was`, async () => {
+    const store = make();
+    const key = await keyOf(['Hello'], 'es');
+    assert.equal(await store.get(key), undefined);
+    await store.put(key, { layer: LAYER, model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
+    assert.deepEqual(await store.get(key), { layer: LAYER, model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
+    assert.equal(await store.get(await keyOf(['Hello'], 'fr')), undefined, 'another language is another row');
+    assert.equal(await store.get(await keyOf(['Hello', 'Goodbye'], 'es')), undefined, 'other lines are another row');
+  });
+
+  test(`${name}: lines with no translation are remembered as such`, async () => {
+    const store = make();
+    const key = await keyOf(['la la la'], 'es');
+    await store.put(key, { model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
+    assert.deepEqual(await store.get(key), { model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
+  });
+}
+
+test('the key does not depend on spacing around the lines', async () => {
+  assert.equal(await keyOf([' Hello ', 'Goodbye'], 'es'), await keyOf(['Hello', 'Goodbye '], 'ES'));
+  assert.notEqual(await keyOf(['Hello', 'Goodbye'], 'es'), await keyOf(['Hello Goodbye'], 'es'));
+});

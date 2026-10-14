@@ -16,6 +16,7 @@
   "author": "vicrodh",
   "license": "MIT",
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "yaml": "^2.8.1"
   },
   "devDependencies": {
