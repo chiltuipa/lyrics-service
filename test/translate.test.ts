@@ -146,15 +146,14 @@ function sqlite(): Sql {
   };
 }
 
-const LAYER = { kind: 'translation' as const, language: 'es', provider: 'claude', lines: [{ line: 0, text: 'Hola' }] };
 
 for (const [name, make] of [['memory', () => new MemoryTranslations()], ['sql', () => new SqlTranslations(sqlite())]] as Array<[string, () => TranslationStore]>) {
   test(`${name}: a translation is kept by its lines and language, and found again as it was`, async () => {
     const store = make();
     const key = await keyOf(['Hello'], 'es');
     assert.equal(await store.get(key), undefined);
-    await store.put(key, { layer: LAYER, model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
-    assert.deepEqual(await store.get(key), { layer: LAYER, model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
+    await store.put(key, { answers: ['Hola'], model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
+    assert.deepEqual(await store.get(key), { answers: ['Hola'], model: 'test-model', prompt: 1, fetchedAt: 1_700_000_000 });
     assert.equal(await store.get(await keyOf(['Hello'], 'fr')), undefined, 'another language is another row');
     assert.equal(await store.get(await keyOf(['Hello', 'Goodbye'], 'es')), undefined, 'other lines are another row');
   });
@@ -170,4 +169,108 @@ for (const [name, make] of [['memory', () => new MemoryTranslations()], ['sql', 
 test('the key does not depend on spacing around the lines', async () => {
   assert.equal(await keyOf([' Hello ', 'Goodbye'], 'es'), await keyOf(['Hello', 'Goodbye '], 'ES'));
   assert.notEqual(await keyOf(['Hello', 'Goodbye'], 'es'), await keyOf(['Hello Goodbye'], 'es'));
+});
+
+import { NONE_FOR_S, Translation } from '../src/translate/service.ts';
+import type { Answer as TranslatorAnswer, Job, Translator } from '../src/translate/translator.ts';
+
+/** A translator that answers what it is told to, after a delay. */
+class FakeTranslator implements Translator {
+  readonly id = 'fake';
+  readonly model = 'fake-model';
+  calls = 0;
+  jobs: Job[] = [];
+  isConfigured = true;
+  answer: TranslatorAnswer;
+  delayMs: number;
+  constructor(answer: TranslatorAnswer, delayMs = 0) {
+    this.answer = answer;
+    this.delayMs = delayMs;
+  }
+  configured(): boolean {
+    return this.isConfigured;
+  }
+  async translate(job: Job, signal: AbortSignal): Promise<TranslatorAnswer> {
+    this.calls += 1;
+    this.jobs.push(job);
+    if (this.delayMs > 0) {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, this.delayMs);
+        signal.addEventListener('abort', () => (clearTimeout(timer), resolve()));
+      });
+    }
+    return this.answer;
+  }
+}
+
+function translation(translator: Translator, options: { deadlineMs?: number } = {}) {
+  const clock = { ms: 1_700_000_000_000 };
+  const store = new MemoryTranslations();
+  const service = new Translation({ translator, store, now: () => clock.ms, deadlineMs: options.deadlineMs ?? 500, hardTimeoutMs: 2_000 });
+  const deferred: Array<Promise<unknown>> = [];
+  const translate = async (lines: string[], language = 'es') => {
+    const resolution = await service.translate({ language, lines, from: 'en' }, work => deferred.push(work));
+    return resolution;
+  };
+  const settle = () => Promise.all(deferred.splice(0));
+  return { clock, store, service, translate, settle };
+}
+
+const SPANISH: TranslatorAnswer = { status: 'found', lines: ['Hola, oscuridad', 'Adiós'] };
+
+test('a translation is made once and then served from the store', async () => {
+  const fake = new FakeTranslator(SPANISH);
+  const { translate, settle } = translation(fake);
+  const first = await translate(['Hello darkness', 'Goodbye']);
+  assert.deepEqual(first, { status: 'found', layer: { kind: 'translation', language: 'es', provider: 'fake', lines: [{ line: 0, text: 'Hola, oscuridad' }, { line: 1, text: 'Adiós' }] } });
+  assert.deepEqual(fake.jobs[0], { lines: ['Hello darkness', 'Goodbye'], to: 'es', from: 'en' });
+  await settle();
+  assert.deepEqual(await translate(['Hello darkness', 'Goodbye', 'Hello darkness']), {
+    status: 'found',
+    layer: { kind: 'translation', language: 'es', provider: 'fake', lines: [{ line: 0, text: 'Hola, oscuridad' }, { line: 1, text: 'Adiós' }, { line: 2, text: 'Hola, oscuridad' }] }
+  });
+  assert.equal(fake.calls, 1, 'the same lines in the same language are not asked again');
+});
+
+test('lines without letters, or a translator without its key, need no asking', async () => {
+  const fake = new FakeTranslator(SPANISH);
+  const { translate } = translation(fake);
+  assert.deepEqual(await translate(['...', '1234']), { status: 'none' });
+  fake.isConfigured = false;
+  assert.deepEqual(await translate(['Hello darkness']), { status: 'none' });
+  assert.equal(fake.calls, 0);
+});
+
+test('a failure pauses the translator, and the pause is answered without asking again', async () => {
+  const fake = new FakeTranslator({ status: 'failed', error: 'no credit left', retryAfterMs: 3_600_000 });
+  const { translate, settle } = translation(fake);
+  assert.deepEqual(await translate(['Hello darkness']), { status: 'failed', error: 'no credit left', retryAfterMs: 3_600_000 });
+  await settle();
+  const again = await translate(['Goodbye']);
+  assert.equal(again.status, 'failed');
+  assert.equal(fake.calls, 1);
+});
+
+test('a slow translator answers later, and what it made is kept for the next request', async () => {
+  const fake = new FakeTranslator(SPANISH, 150);
+  const { translate, settle } = translation(fake, { deadlineMs: 20 });
+  const later = await translate(['Hello darkness', 'Goodbye']);
+  assert.equal(later.status, 'failed');
+  assert.ok(later.status === 'failed' && later.retryAfterMs !== undefined && later.retryAfterMs <= 5_000, 'ask again in a few seconds');
+  await settle();
+  const found = await translate(['Hello darkness', 'Goodbye']);
+  assert.equal(found.status, 'found');
+  assert.equal(fake.calls, 1);
+});
+
+test('lines the translator cannot do are remembered for a while', async () => {
+  const fake = new FakeTranslator({ status: 'none' });
+  const { clock, translate, settle } = translation(fake);
+  assert.deepEqual(await translate(['Hello darkness']), { status: 'none' });
+  await settle();
+  assert.deepEqual(await translate(['Hello darkness']), { status: 'none' });
+  assert.equal(fake.calls, 1);
+  clock.ms += (NONE_FOR_S + 1) * 1_000;
+  await translate(['Hello darkness']);
+  assert.equal(fake.calls, 2, 'asked again once the memory of "none" is old');
 });
