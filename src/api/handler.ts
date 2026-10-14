@@ -5,6 +5,8 @@
 
 import { finest } from '../providers/provider.ts';
 import type { Defer, Resolver } from '../resolver/resolver.ts';
+import { MAX_TRANSLATE_REQUEST_BYTES, TRANSLATE_PATH, readTranslateRequest } from '../translate/contract.ts';
+import type { Translation } from '../translate/service.ts';
 import { BadRequest, MAX_REQUEST_BYTES, RESOLVE_PATH, SCHEMA, readRequest } from './contract.ts';
 
 export const SERVICE = 'Chilpa Lyrics';
@@ -12,8 +14,12 @@ export const VERSION = '1.0.0';
 
 export interface Service {
   resolver: Resolver;
+  /** Translations, when the service makes them. */
+  translation?: Translation;
   /** Requests a client may make each minute. */
   perMinute?: number;
+  /** Translations a client may ask for each minute. */
+  translatePerMinute?: number;
 }
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -56,11 +62,17 @@ function overLimit(client: string, perMinute: number): number {
   return 0;
 }
 
-/** The providers and whether each can be asked right now. No secrets. */
+/** The providers and the translator, and whether each can be asked right now. No secrets. */
 function health(service: Service) {
-  const { resolver } = service;
+  const { resolver, translation } = service;
+  const translator = translation && {
+    id: translation.translator.id,
+    model: translation.translator.model,
+    state: !translation.translator.configured() ? 'unconfigured' : translation.health.pause(translation.translator.id) > 0 ? 'paused' : 'ok'
+  };
   return {
     schema: SCHEMA,
+    ...(translator ? { translator } : {}),
     providers: resolver.providers.map(provider => {
       const pause = resolver.health.pause(provider.id);
       const error = resolver.health.lastError(provider.id);
@@ -79,13 +91,67 @@ function health(service: Service) {
 }
 
 /** Reads a body up to the limit, or undefined when it is larger. */
-async function readBody(request: Request): Promise<string | undefined> {
+async function readBody(request: Request, limit: number): Promise<string | undefined> {
   const declared = Number(request.headers.get('Content-Length') ?? '0');
-  if (declared > MAX_REQUEST_BYTES) {
+  if (declared > limit) {
     return undefined;
   }
   const text = await request.text();
-  return text.length > MAX_REQUEST_BYTES ? undefined : text;
+  return text.length > limit ? undefined : text;
+}
+
+/** The body as JSON, read by `read`, or the response that says why not. */
+async function parsed<T>(request: Request, limit: number, read: (value: unknown) => T): Promise<T | Response> {
+  const body = await readBody(request, limit);
+  if (body === undefined) {
+    return json({ error: 'The request is too large' }, 413);
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return json({ schema: SCHEMA, error: 'the body must be JSON' }, 400);
+  }
+  try {
+    return read(value);
+  } catch (error) {
+    if (error instanceof BadRequest) {
+      return json({ schema: SCHEMA, error: error.message }, 400);
+    }
+    throw error;
+  }
+}
+
+/** A failure is an HTTP failure. It is never answered as "none". */
+function unavailable(what: string, error: string, retryAfterMs: number | undefined): Response {
+  const seconds = Math.max(Math.ceil((retryAfterMs ?? 15_000) / 1_000), 1);
+  return json({ schema: SCHEMA, error: what, detail: error }, 503, { 'Retry-After': String(seconds) });
+}
+
+async function translate(request: Request, service: Service, client: string, defer?: Defer): Promise<Response> {
+  if (request.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+  }
+  const wait = overLimit(`translate:${client}`, service.translatePerMinute ?? 30);
+  if (wait > 0) {
+    return json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(wait) });
+  }
+  const asked = await parsed(request, MAX_TRANSLATE_REQUEST_BYTES, readTranslateRequest);
+  if (asked instanceof Response) {
+    return asked;
+  }
+  if (!service.translation) {
+    return json({ schema: SCHEMA, status: 'none' });
+  }
+  const resolution = await service.translation.translate(asked, defer);
+  switch (resolution.status) {
+    case 'found':
+      return json({ schema: SCHEMA, status: 'found', layer: resolution.layer });
+    case 'none':
+      return json({ schema: SCHEMA, status: 'none' });
+    case 'failed':
+      return unavailable('The translator could not be asked', resolution.error, resolution.retryAfterMs);
+  }
 }
 
 /**
@@ -101,7 +167,10 @@ export async function handle(request: Request, service: Service, client = 'unkno
     if (request.method !== 'GET') {
       return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
     }
-    return path === '/' ? json({ service: SERVICE, version: VERSION, schema: SCHEMA, endpoints: [`POST ${RESOLVE_PATH}`, 'GET /v1/health'] }) : json(health(service));
+    return path === '/' ? json({ service: SERVICE, version: VERSION, schema: SCHEMA, endpoints: [`POST ${RESOLVE_PATH}`, `POST ${TRANSLATE_PATH}`, 'GET /v1/health'] }) : json(health(service));
+  }
+  if (path === TRANSLATE_PATH) {
+    return translate(request, service, client, defer);
   }
   if (path !== RESOLVE_PATH) {
     return json({ error: 'Not found' }, 404);
@@ -114,36 +183,17 @@ export async function handle(request: Request, service: Service, client = 'unkno
     return json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(wait) });
   }
 
-  let asked;
-  try {
-    const body = await readBody(request);
-    if (body === undefined) {
-      return json({ error: 'The request is too large' }, 413);
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(body);
-    } catch {
-      throw new BadRequest('the body must be JSON');
-    }
-    asked = readRequest(parsed);
-  } catch (error) {
-    if (error instanceof BadRequest) {
-      return json({ schema: SCHEMA, error: error.message }, 400);
-    }
-    throw error;
+  const asked = await parsed(request, MAX_REQUEST_BYTES, readRequest);
+  if (asked instanceof Response) {
+    return asked;
   }
-
   const resolution = await service.resolver.resolve(asked.track, asked.preferences, defer);
   switch (resolution.status) {
     case 'found':
       return json({ schema: SCHEMA, status: 'found', document: resolution.document });
     case 'none':
       return json({ schema: SCHEMA, status: 'none' });
-    case 'failed': {
-      // A failure is an HTTP failure. It is never answered as "none".
-      const seconds = Math.max(Math.ceil((resolution.retryAfterMs ?? 15_000) / 1_000), 1);
-      return json({ schema: SCHEMA, error: 'The lyrics providers could not be asked', detail: resolution.error }, 503, { 'Retry-After': String(seconds) });
-    }
+    case 'failed':
+      return unavailable('The lyrics providers could not be asked', resolution.error, resolution.retryAfterMs);
   }
 }

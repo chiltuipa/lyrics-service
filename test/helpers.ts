@@ -6,6 +6,7 @@ import type { Document, Timing } from '../src/model/document.ts';
 import { parseLrc } from '../src/model/lrc.ts';
 import type { Http, Reply } from '../src/providers/http.ts';
 import type { Answer, Candidate, Capabilities, Provider } from '../src/providers/provider.ts';
+import type { Answer as TranslatorAnswer, Job, Translator } from '../src/translate/translator.ts';
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -137,4 +138,33 @@ export const failure = (error: string, retryAfterMs?: number): Answer =>
 
 export function starts(document: Document): Array<number | undefined> {
   return document.lines.map(line => line.start_ms);
+}
+
+/** A translator that answers what it is told to, after a delay. */
+export class FakeTranslator implements Translator {
+  readonly id = 'fake';
+  readonly model = 'fake-model';
+  calls = 0;
+  jobs: Job[] = [];
+  isConfigured = true;
+  answer: TranslatorAnswer;
+  delayMs: number;
+  constructor(answer: TranslatorAnswer, delayMs = 0) {
+    this.answer = answer;
+    this.delayMs = delayMs;
+  }
+  configured(): boolean {
+    return this.isConfigured;
+  }
+  async translate(job: Job, signal: AbortSignal): Promise<TranslatorAnswer> {
+    this.calls += 1;
+    this.jobs.push(job);
+    if (this.delayMs > 0) {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, this.delayMs);
+        signal.addEventListener('abort', () => (clearTimeout(timer), resolve()));
+      });
+    }
+    return this.answer;
+  }
 }

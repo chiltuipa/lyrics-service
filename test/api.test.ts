@@ -197,3 +197,65 @@ test('the Worker\'s address and routes are the contract\'s', () => {
   assert.match(wrangler, /pattern = "lyrics\.chilpa\.app"/);
   assert.match(wrangler, /workers_dev = false/);
 });
+
+import { MemoryTranslations } from '../src/translate/store.ts';
+import { Translation } from '../src/translate/service.ts';
+import { FakeTranslator } from './helpers.ts';
+
+function translating(translator: FakeTranslator): Service {
+  return { resolver: new Resolver({ providers: [], cache: new MemoryCache() }), translation: new Translation({ translator, store: new MemoryTranslations(), deadlineMs: 500 }) };
+}
+
+const LYRICS = { schema: 1, language: 'es', from: 'en', track: { title: 'Song', artist: 'Someone' }, lines: ['Hello darkness', 'Goodbye'] };
+
+function translate(body: unknown, method = 'POST'): Request {
+  return new Request('https://lyrics.chilpa.app/v1/lyrics/translate', {
+    method,
+    headers: { 'User-Agent': 'Chilpa/test', 'Content-Type': 'application/json' },
+    body: method === 'GET' ? null : JSON.stringify(body)
+  });
+}
+
+test('translate: found is the layer, by position', async () => {
+  const response = await handle(translate(LYRICS), translating(new FakeTranslator({ status: 'found', lines: ['Hola, oscuridad', 'Adiós'] })));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    schema: 1,
+    status: 'found',
+    layer: { kind: 'translation', language: 'es', provider: 'fake', lines: [{ line: 0, text: 'Hola, oscuridad' }, { line: 1, text: 'Adiós' }] }
+  });
+});
+
+test('translate: none is an answer, a failure is an HTTP failure, and a bad body is said', async () => {
+  const none = await handle(translate(LYRICS), translating(new FakeTranslator({ status: 'none' })));
+  assert.equal(none.status, 200);
+  assert.deepEqual(await none.json(), { schema: 1, status: 'none' });
+
+  const down = await handle(translate(LYRICS), translating(new FakeTranslator({ status: 'failed', error: 'no credit left', retryAfterMs: 42_000 })));
+  assert.equal(down.status, 503);
+  assert.equal(down.headers.get('Retry-After'), '42');
+
+  const bad = await handle(translate({ schema: 1, language: 'es' }), translating(new FakeTranslator({ status: 'none' })));
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json() as { error: string }).error, /lines/);
+
+  const wrongMethod = await handle(translate(LYRICS, 'GET'), translating(new FakeTranslator({ status: 'none' })));
+  assert.equal(wrongMethod.status, 405);
+});
+
+test('translate: a service without a translator has no translation', async () => {
+  const response = await handle(translate(LYRICS), service([]));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { schema: 1, status: 'none' });
+});
+
+test('the root names the endpoint and health shows the translator', async () => {
+  const fake = new FakeTranslator({ status: 'none' });
+  const root = await handle(get('/'), translating(fake));
+  assert.ok((await root.json() as { endpoints: string[] }).endpoints.includes('POST /v1/lyrics/translate'));
+  const health = await handle(get('/v1/health'), translating(fake));
+  assert.deepEqual((await health.json() as { translator: unknown }).translator, { id: 'fake', model: 'fake-model', state: 'ok' });
+  fake.isConfigured = false;
+  const off = await handle(get('/v1/health'), translating(fake));
+  assert.deepEqual((await off.json() as { translator: unknown }).translator, { id: 'fake', model: 'fake-model', state: 'unconfigured' });
+});
