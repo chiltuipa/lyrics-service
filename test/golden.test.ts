@@ -11,7 +11,9 @@ import { MemoryCache } from '../src/cache/memory.ts';
 import { Lrclib } from '../src/providers/lrclib/index.ts';
 import { Musixmatch } from '../src/providers/musixmatch/index.ts';
 import { Resolver } from '../src/resolver/resolver.ts';
-import { HERE, Routed, fixture, reply } from './helpers.ts';
+import { Translation } from '../src/translate/service.ts';
+import { MemoryTranslations } from '../src/translate/store.ts';
+import { FakeTranslator, HERE, Routed, fixture, reply } from './helpers.ts';
 
 const mxm = (name: string) => reply(200, fixture(`musixmatch/${name}.json`));
 const record = (more: Record<string, unknown>) =>
@@ -41,6 +43,35 @@ for (const one of CASES) {
     assert.equal(response.status, one.status);
     const retryAfter = response.headers.get('Retry-After');
     const made = `${JSON.stringify({ request, status: response.status, ...(retryAfter ? { retry_after: retryAfter } : {}), response: await response.json() }, null, 1)}\n`;
+    const path = join(HERE, 'golden', `${one.name}.json`);
+    if (process.env.UPDATE_GOLDEN === '1' || !existsSync(path)) {
+      writeFileSync(path, made);
+    }
+    assert.equal(made, readFileSync(path, 'utf8'), 'the contract changed: review it, then UPDATE_GOLDEN=1');
+  });
+}
+
+// The translate side of the contract, with a translator that answers what
+// each case says.
+const TRANSLATE_REQUEST = { schema: 1, language: 'es', from: 'en', track: { title: 'Small Hours', artist: 'Example Artist' }, lines: ['Stay until the morning', 'Oh, oh, oh', 'Placeholder words', 'Stay until the morning'] };
+const TRANSLATE_CASES: Array<{ name: string; translator: FakeTranslator; status: number }> = [
+  { name: 'translate-found', translator: new FakeTranslator({ status: 'found', lines: ['Quédate hasta la mañana', 'Oh, oh, oh', 'Palabras de relleno'] }), status: 200 },
+  { name: 'translate-none', translator: new FakeTranslator({ status: 'none' }), status: 200 },
+  { name: 'translate-later', translator: new FakeTranslator({ status: 'failed', error: 'the translation is still being made', retryAfterMs: 5_000 }), status: 503 }
+];
+
+for (const one of TRANSLATE_CASES) {
+  test(`golden: ${one.name}`, async () => {
+    const resolver = new Resolver({ providers: [], cache: new MemoryCache() });
+    const translation = new Translation({ translator: one.translator, store: new MemoryTranslations() });
+    const response = await handle(
+      new Request('https://lyrics.chilpa.app/v1/lyrics/translate', { method: 'POST', headers: { 'User-Agent': 'Chilpa/golden', 'Content-Type': 'application/json' }, body: JSON.stringify(TRANSLATE_REQUEST) }),
+      { resolver, translation },
+      `golden-${one.name}`
+    );
+    assert.equal(response.status, one.status);
+    const retryAfter = response.headers.get('Retry-After');
+    const made = `${JSON.stringify({ request: TRANSLATE_REQUEST, status: response.status, ...(retryAfter ? { retry_after: retryAfter } : {}), response: await response.json() }, null, 1)}\n`;
     const path = join(HERE, 'golden', `${one.name}.json`);
     if (process.env.UPDATE_GOLDEN === '1' || !existsSync(path)) {
       writeFileSync(path, made);
