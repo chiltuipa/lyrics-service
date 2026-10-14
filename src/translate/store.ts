@@ -11,12 +11,11 @@
  *   song the model cannot do is not asked for on every play.
  */
 
-import type { Layer } from '../model/document.ts';
 import type { Sql } from '../cache/sql.ts';
 
 export interface Stored {
-  /** The translation, or undefined when there was none to make. */
-  layer?: Layer;
+  /** One answer per line asked, in order; undefined when there was none to make. */
+  answers?: string[];
   model: string;
   prompt: number;
   /** Seconds since the epoch. */
@@ -61,7 +60,7 @@ export class MemoryTranslations implements TranslationStore {
 export const TRANSLATIONS_SQL = `CREATE TABLE IF NOT EXISTS translations (
   key TEXT NOT NULL PRIMARY KEY,
   found INTEGER NOT NULL,
-  layer TEXT,
+  answers TEXT,
   model TEXT NOT NULL,
   prompt INTEGER NOT NULL,
   fetched_at INTEGER NOT NULL
@@ -87,7 +86,7 @@ export class SqlTranslations implements TranslationStore {
 
   async get(key: string): Promise<Stored | undefined> {
     await this.ensure();
-    const rows = await this.sql.all('SELECT found, layer, model, prompt, fetched_at FROM translations WHERE key = ?1', [key]);
+    const rows = await this.sql.all('SELECT found, answers, model, prompt, fetched_at FROM translations WHERE key = ?1', [key]);
     const row = rows[0];
     if (!row) {
       return undefined;
@@ -95,7 +94,11 @@ export class SqlTranslations implements TranslationStore {
     const stored: Stored = { model: String(row.model), prompt: Number(row.prompt), fetchedAt: Number(row.fetched_at) };
     if (Number(row.found) !== 0) {
       try {
-        stored.layer = JSON.parse(String(row.layer));
+        const answers: unknown = JSON.parse(String(row.answers));
+        if (!Array.isArray(answers) || answers.some(a => typeof a !== 'string')) {
+          return undefined;
+        }
+        stored.answers = answers as string[];
       } catch {
         // A row that cannot be read is not a row.
         return undefined;
@@ -107,9 +110,9 @@ export class SqlTranslations implements TranslationStore {
   async put(key: string, stored: Stored): Promise<void> {
     await this.ensure();
     await this.sql.run(
-      `INSERT INTO translations (key, found, layer, model, prompt, fetched_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-       ON CONFLICT(key) DO UPDATE SET found = excluded.found, layer = excluded.layer, model = excluded.model, prompt = excluded.prompt, fetched_at = excluded.fetched_at`,
-      [key, stored.layer ? 1 : 0, stored.layer ? JSON.stringify(stored.layer) : null, stored.model, stored.prompt, stored.fetchedAt]
+      `INSERT INTO translations (key, found, answers, model, prompt, fetched_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT(key) DO UPDATE SET found = excluded.found, answers = excluded.answers, model = excluded.model, prompt = excluded.prompt, fetched_at = excluded.fetched_at`,
+      [key, stored.answers ? 1 : 0, stored.answers ? JSON.stringify(stored.answers) : null, stored.model, stored.prompt, stored.fetchedAt]
     );
   }
 }
