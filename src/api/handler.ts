@@ -10,7 +10,7 @@ import type { Translation } from '../translate/service.ts';
 import { BadRequest, MAX_REQUEST_BYTES, RESOLVE_PATH, SCHEMA, readRequest } from './contract.ts';
 
 export const SERVICE = 'Chilpa Lyrics';
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export interface Service {
   resolver: Resolver;
