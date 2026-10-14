@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { BadRequest } from '../src/api/contract.ts';
+import { MAX_LINES, MAX_LINE_CHARS, readTranslateRequest } from '../src/translate/contract.ts';
+
+const LINES = ['Hello darkness, my old friend', "I've come to talk with you again"];
+
+test('a translate request carries its lines, the target and what is known of the track', () => {
+  const read = readTranslateRequest({ schema: 1, language: ' es ', from: 'en', track: { title: 'Song', artist: 'Someone', duration_ms: 200_000 }, lines: LINES });
+  assert.deepEqual(read, { language: 'es', from: 'en', track: { title: 'Song', artist: 'Someone', duration_ms: 200_000 }, lines: LINES });
+});
+
+test('the track and the source language are optional', () => {
+  assert.deepEqual(readTranslateRequest({ schema: 1, language: 'es', lines: LINES }), { language: 'es', lines: LINES });
+});
+
+test('a request without lines, with too many, or with a line that is not short text cannot be read', () => {
+  const bad = (body: unknown, message: RegExp) => assert.throws(() => readTranslateRequest(body), (error: unknown) => error instanceof BadRequest && message.test(error.message));
+  bad({ schema: 1, language: 'es' }, /lines/);
+  bad({ schema: 1, language: 'es', lines: [] }, /lines/);
+  bad({ schema: 1, language: 'es', lines: Array.from({ length: MAX_LINES + 1 }, () => 'la') }, /lines/);
+  bad({ schema: 1, language: 'es', lines: ['ok', 7] }, /lines/);
+  bad({ schema: 1, language: 'es', lines: ['x'.repeat(MAX_LINE_CHARS + 1)] }, /lines/);
+  bad({ schema: 1, lines: LINES }, /language/);
+  bad({ schema: 1, language: 'not a language code!', lines: LINES }, /language/);
+  bad({ schema: 2, language: 'es', lines: LINES }, /schema/);
+});
+
+import { accept, layerFrom, plan } from '../src/translate/gate.ts';
+
+test('a plan asks each distinct line once and leaves a line without letters as it is', () => {
+  const made = plan(['Oh, oh, oh', 'Hello darkness', '...', 'Hello darkness ', '1234', 'Goodbye']);
+  assert.deepEqual(made.asked, ['Oh, oh, oh', 'Hello darkness', 'Goodbye']);
+  assert.deepEqual(made.slots, [0, 1, undefined, 1, undefined, 2]);
+});
+
+test('an answer is accepted only with one line per line asked, none empty, in the script of the language wanted', () => {
+  const asked = ['Hello darkness', 'Goodbye'];
+  assert.equal(accept(asked, ['Hola, oscuridad', 'Adiós'], 'es'), undefined);
+  assert.match(accept(asked, ['Hola, oscuridad'], 'es')!, /2 lines/);
+  assert.match(accept(asked, ['Hola, oscuridad', '  '], 'es')!, /empty/);
+  assert.match(accept(asked, ['こんにちは、闇', 'Adiós'], 'es')!, /script/);
+  assert.equal(accept(['東京 calling'], ['東京 llamando'], 'es'), undefined, 'what the original carried may stay');
+  assert.equal(accept(asked, ['こんにちは、闇', 'さようなら'], 'ja'), undefined);
+  assert.match(accept(asked, ['Hello darkness', 'さようなら'], 'ja')!, /script/, 'a Latin line for a Japanese reader is not translated');
+});
+
+test('the layer answers by position, shares one translation between repeated lines and leaves out what says the same', () => {
+  const lines = ['Oh, oh, oh', 'Hello darkness', 'Hello darkness', 'Taxi', 'Goodbye'];
+  const made = plan(lines);
+  const layer = layerFrom(lines, made, ['Oh, oh, oh', 'Hola, oscuridad', 'taxi', 'Adiós'], 'es', 'test');
+  assert.deepEqual(layer, {
+    kind: 'translation',
+    language: 'es',
+    provider: 'test',
+    lines: [{ line: 1, text: 'Hola, oscuridad' }, { line: 2, text: 'Hola, oscuridad' }, { line: 4, text: 'Adiós' }]
+  });
+});
+
+import { Claude, ModelError } from '../src/translate/claude.ts';
+import type { Model, Prompt } from '../src/translate/claude.ts';
+
+/** A model that answers from a list, in order, and remembers what it was asked. */
+class Scripted implements Model {
+  readonly prompts: Prompt[] = [];
+  private readonly answers: Array<string | Error>;
+  constructor(answers: Array<string | Error>) {
+    this.answers = [...answers];
+  }
+  async complete(prompt: Prompt): Promise<{ text: string; refused: boolean }> {
+    this.prompts.push(prompt);
+    const next = this.answers.shift();
+    if (next === undefined) {
+      throw new Error('nothing more was scripted');
+    }
+    if (next instanceof Error) {
+      throw next;
+    }
+    return { text: next, refused: false };
+  }
+}
+
+const JOB = { lines: ['Hello darkness', 'Goodbye'], to: 'es', from: 'en', title: 'Song', artist: 'Someone' };
+const signal = () => new AbortController().signal;
+
+test('the lines go numbered with the song and the languages, and come back by number', async () => {
+  const model = new Scripted(['1. Hola, oscuridad\n2. Adiós']);
+  const answer = await new Claude(model, 'test-model').translate(JOB, signal());
+  assert.deepEqual(answer, { status: 'found', lines: ['Hola, oscuridad', 'Adiós'] });
+  const [prompt] = model.prompts;
+  assert.match(prompt!.system, /\bes\b/);
+  assert.match(prompt!.system, /\ben\b/);
+  const user = prompt!.messages[0]!.content;
+  assert.match(user, /Song/);
+  assert.match(user, /Someone/);
+  assert.match(user, /^1\. Hello darkness$/m);
+  assert.match(user, /^2\. Goodbye$/m);
+});
+
+test('an answer with the wrong shape is asked again once, with what was wrong', async () => {
+  const model = new Scripted(['Here you go:\n1. Hola, oscuridad', '1. Hola, oscuridad\n2. Adiós']);
+  const answer = await new Claude(model, 'test-model').translate(JOB, signal());
+  assert.deepEqual(answer, { status: 'found', lines: ['Hola, oscuridad', 'Adiós'] });
+  assert.equal(model.prompts.length, 2);
+  const again = model.prompts[1]!.messages;
+  assert.equal(again.length, 3);
+  assert.equal(again[1]!.role, 'assistant');
+  assert.match(again[2]!.content, /\b2\b/);
+});
+
+test('two answers that cannot be believed mean there is no translation', async () => {
+  const model = new Scripted(['1. Hola', '1. Hola\n2. Adiós\n3. Extra']);
+  assert.deepEqual(await new Claude(model, 'test-model').translate(JOB, signal()), { status: 'none' });
+  assert.equal(model.prompts.length, 2);
+});
+
+test('a model that cannot be asked is a failure, with the pause it asked for', async () => {
+  const model = new Scripted([new ModelError('no credit left', 86_400_000)]);
+  assert.deepEqual(await new Claude(model, 'test-model').translate(JOB, signal()), { status: 'failed', error: 'no credit left', retryAfterMs: 86_400_000 });
+  const broken = new Scripted([new Error('socket hang up')]);
+  assert.deepEqual(await new Claude(broken, 'test-model').translate(JOB, signal()), { status: 'failed', error: 'socket hang up' });
+});
+
+test('without a model the translator is unconfigured and says so', async () => {
+  const translator = new Claude(undefined, 'test-model');
+  assert.equal(translator.configured(), false);
+  assert.equal(new Claude(new Scripted([]), 'test-model').configured(), true);
+});

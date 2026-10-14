@@ -61,18 +61,23 @@ function text(fields: Record<string, unknown>, key: string, required: boolean): 
   return trimmed;
 }
 
-/** Reads a request body, or says why it cannot be read. */
-export function readRequest(body: unknown): ResolveRequest {
+/** The body as an object of the current schema, or why it is not. */
+export function readBody(body: unknown): Record<string, unknown> {
   if (!isObject(body)) {
     throw new BadRequest('the body must be a JSON object');
   }
   if (body.schema !== SCHEMA) {
     throw new BadRequest(`schema must be ${SCHEMA}`);
   }
-  if (!isObject(body.track)) {
+  return body;
+}
+
+/** Reads a track from a request, or says why it cannot be read. */
+export function readTrack(value: unknown): Track {
+  if (!isObject(value)) {
     throw new BadRequest('track is required');
   }
-  const fields = body.track;
+  const fields = value;
   const track: Track = { title: text(fields, 'title', true)!, artist: text(fields, 'artist', true)! };
   const album = text(fields, 'album', false);
   if (album !== undefined) {
@@ -95,6 +100,13 @@ export function readRequest(body: unknown): ResolveRequest {
   if (mbid !== undefined && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(mbid)) {
     track.mbid = mbid;
   }
+  return track;
+}
+
+/** Reads a request body, or says why it cannot be read. */
+export function readRequest(value: unknown): ResolveRequest {
+  const body = readBody(value);
+  const track = readTrack(body.track);
 
   const preferences: Preferences = { minimumSync: 'unsynced' };
   if (body.preferences !== undefined && body.preferences !== null) {
