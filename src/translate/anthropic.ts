@@ -18,6 +18,20 @@ const MAX_TOKENS = 8_192;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 3_600_000;
 
+type ClientOptions = NonNullable<ConstructorParameters<typeof Anthropic>[0]>;
+
+/**
+ * The SDK's client for Chilpa's key. A key that is not scoped to one
+ * workspace must name it on every request, in `anthropic-workspace-id`.
+ */
+export function anthropicClient(options: { apiKey: string; workspaceId?: string | undefined; fetch?: ClientOptions['fetch'] }): Anthropic {
+  return new Anthropic({
+    apiKey: options.apiKey,
+    ...(options.workspaceId ? { defaultHeaders: { 'anthropic-workspace-id': options.workspaceId } } : {}),
+    ...(options.fetch ? { fetch: options.fetch } : {})
+  });
+}
+
 export function anthropicModel(client: Anthropic, model: string): Model {
   return {
     async complete(prompt: Prompt, signal: AbortSignal) {

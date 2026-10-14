@@ -38,7 +38,9 @@ database_id = "a1741cb7-6723-4f0e-b4f7-1fa2bc932a5a"
 # - ANTHROPIC_API_KEY: a service-account key of Chilpa's Anthropic
 #   organization, scoped to its workspace, for /v1/lyrics/translate. Without
 #   it the translator is unconfigured and that endpoint answers "none".
-# Both go in with `sh scripts/put-secrets.sh`, which reads the owner's
+# - ANTHROPIC_WORKSPACE_ID: the workspace that key acts in, needed only when
+#   the key is not scoped to one (the API then asks for the header).
+# All three go in with `sh scripts/put-secrets.sh`, which reads the owner's
 # secrets file and pipes each value to `wrangler secret put`.
 #   `npx wrangler secret put MUSIXMATCH_API_KEY`
 

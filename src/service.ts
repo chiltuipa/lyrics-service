@@ -4,7 +4,6 @@
  * them.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
 import type { LyricsCache } from './cache/cache.ts';
 import type { Service } from './api/handler.ts';
 import { VERSION } from './api/handler.ts';
@@ -18,7 +17,7 @@ import { Netease } from './providers/netease/index.ts';
 import type { Provider } from './providers/provider.ts';
 import { QQMusic } from './providers/qq/index.ts';
 import { Resolver } from './resolver/resolver.ts';
-import { anthropicModel } from './translate/anthropic.ts';
+import { anthropicClient, anthropicModel } from './translate/anthropic.ts';
 import { Claude, PROMPT_VERSION } from './translate/claude.ts';
 import { Translation } from './translate/service.ts';
 import { MemoryTranslations } from './translate/store.ts';
@@ -33,6 +32,8 @@ export interface Settings {
   translations?: TranslationStore;
   /** The key of Chilpa's Anthropic organization. Without it the translator is unconfigured. */
   anthropicApiKey?: string | undefined;
+  /** The workspace the key acts in, when the key itself is not scoped to one. */
+  anthropicWorkspaceId?: string | undefined;
   /** "off" leaves translating out entirely: no endpoint work, nothing in health. */
   translator?: string | undefined;
   /** The id of the model that translates. */
@@ -69,7 +70,9 @@ export function build(settings: Settings): Service {
     return { resolver };
   }
   const model = settings.translationModel || DEFAULT_TRANSLATION_MODEL;
-  const client = settings.anthropicApiKey ? anthropicModel(new Anthropic({ apiKey: settings.anthropicApiKey }), model) : undefined;
+  const client = settings.anthropicApiKey
+    ? anthropicModel(anthropicClient({ apiKey: settings.anthropicApiKey, workspaceId: settings.anthropicWorkspaceId }), model)
+    : undefined;
   const translation = new Translation({ translator: new Claude(client, model), store: settings.translations ?? new MemoryTranslations(), version: PROMPT_VERSION });
   return { resolver, translation };
 }

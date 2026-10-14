@@ -109,8 +109,9 @@ Translations are made by a Claude model (`claude-haiku-5-5` unless
 `TRANSLATION_MODEL` says otherwise) with the whole song in view, asked for
 one numbered line per numbered line, and kept by their lines and language.
 Without `ANTHROPIC_API_KEY` the translator is `unconfigured` and the
-endpoint answers "none"; `TRANSLATOR=off` leaves it out entirely. The
-secrets go in with `sh scripts/put-secrets.sh`.
+endpoint answers "none"; a key that is not scoped to one workspace also
+needs `ANTHROPIC_WORKSPACE_ID`; `TRANSLATOR=off` leaves it out entirely.
+The secrets go in with `sh scripts/put-secrets.sh`.
 
 ### `GET /v1/health`
 

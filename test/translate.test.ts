@@ -324,3 +324,17 @@ test('the service translates with the key given, is unconfigured without one, an
   assert.equal(withoutKey.translation?.translator.model, 'claude-haiku-5-5', 'the model has a default');
   assert.equal(build({ cache: new MemoryCache(), anthropicApiKey: 'sk-ant-test', translator: 'off' }).translation, undefined);
 });
+
+import { anthropicClient } from '../src/translate/anthropic.ts';
+
+test('a key that is not scoped to a workspace names the workspace on every request', async () => {
+  const seen: Array<Record<string, string>> = [];
+  const fetch = async (_: string | URL | Request, init?: RequestInit) => {
+    seen.push(Object.fromEntries(new Headers(init?.headers).entries()));
+    return new Response(JSON.stringify(message('1. Hola').body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  await anthropicModel(anthropicClient({ apiKey: 'sk-ant-test', workspaceId: 'wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ', fetch }), 'claude-haiku-5-5').complete(PROMPT, signal());
+  assert.equal(seen[0]!['anthropic-workspace-id'], 'wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ');
+  await anthropicModel(anthropicClient({ apiKey: 'sk-ant-test', fetch }), 'claude-haiku-5-5').complete(PROMPT, signal());
+  assert.equal(seen[1]!['anthropic-workspace-id'], undefined, 'a scoped key needs no header');
+});

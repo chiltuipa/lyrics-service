@@ -3,8 +3,9 @@
  *
  *   PORT=8787 LYRICS_DB=/var/lib/chilpa-lyrics/cache.db node src/daemon.ts
  *
- * MUSIXMATCH_API_KEY, DISABLED_PROVIDERS, ANTHROPIC_API_KEY, TRANSLATOR and
- * TRANSLATION_MODEL mean what they mean in the Worker.
+ * MUSIXMATCH_API_KEY, DISABLED_PROVIDERS, ANTHROPIC_API_KEY,
+ * ANTHROPIC_WORKSPACE_ID, TRANSLATOR and TRANSLATION_MODEL mean what they
+ * mean in the Worker.
  *
  * The same contract as the Worker, served by the same `handle`. The cache
  * is a SQLite file (LYRICS_DB), or memory without one. HOST defaults to
@@ -45,6 +46,7 @@ const service = build({
   disabled: process.env.DISABLED_PROVIDERS,
   ...(database ? { translations: new SqlTranslations(database) } : {}),
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+  anthropicWorkspaceId: process.env.ANTHROPIC_WORKSPACE_ID,
   translator: process.env.TRANSLATOR,
   translationModel: process.env.TRANSLATION_MODEL
 });

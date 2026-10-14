@@ -25,6 +25,7 @@ FILE=${CHILPA_SECRETS_FILE:-"$HERE/../../.env"}
 SECRETS='
 MUSIXMATCH_API_KEY:token
 ANTHROPIC_API_KEY:anthropic
+ANTHROPIC_WORKSPACE_ID:workspace
 '
 
 if [ ! -f "$FILE" ]; then
@@ -44,6 +45,7 @@ shape_of() {
     case $1 in
         token) echo '^[A-Za-z0-9._~+/=-]{8,256}$' ;;
         anthropic) echo '^sk-ant-[A-Za-z0-9_-]{20,300}$' ;;
+        workspace) echo '^wrkspc_[A-Za-z0-9]{8,64}$' ;;
     esac
 }
 
@@ -51,6 +53,7 @@ describe() {
     case $1 in
         token) echo 'one word of 8 to 256 characters' ;;
         anthropic) echo 'a key that starts with sk-ant-' ;;
+        workspace) echo 'a workspace id that starts with wrkspc_' ;;
     esac
 }
 

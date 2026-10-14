@@ -22,6 +22,8 @@ export interface Env {
   DISABLED_PROVIDERS?: string;
   /** Set with `wrangler secret put ANTHROPIC_API_KEY`. Without it, nothing is translated. */
   ANTHROPIC_API_KEY?: string;
+  /** The workspace the key acts in, for a key not scoped to one. */
+  ANTHROPIC_WORKSPACE_ID?: string;
   /** `TRANSLATOR = "off"` leaves translating out entirely. */
   TRANSLATOR?: string;
   /** The model that translates, when not the default. */
@@ -38,6 +40,7 @@ export default {
       disabled: env.DISABLED_PROVIDERS,
       ...(env.CACHE ? { translations: new SqlTranslations(d1(env.CACHE)) } : {}),
       anthropicApiKey: env.ANTHROPIC_API_KEY,
+      anthropicWorkspaceId: env.ANTHROPIC_WORKSPACE_ID,
       translator: env.TRANSLATOR,
       translationModel: env.TRANSLATION_MODEL
     });
