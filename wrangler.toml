@@ -35,9 +35,16 @@ database_id = "a1741cb7-6723-4f0e-b4f7-1fa2bc932a5a"
 # Secrets, never in this file:
 # - MUSIXMATCH_API_KEY: the key of Chilpa's Musixmatch application. Without
 #   it Musixmatch is listed as unconfigured and the other providers answer.
+# - ANTHROPIC_API_KEY: a service-account key of Chilpa's Anthropic
+#   organization, scoped to its workspace, for /v1/lyrics/translate. Without
+#   it the translator is unconfigured and that endpoint answers "none".
+# Both go in with `sh scripts/put-secrets.sh`, which reads the owner's
+# secrets file and pipes each value to `wrangler secret put`.
 #   `npx wrangler secret put MUSIXMATCH_API_KEY`
 
 # Variables:
 # - DISABLED_PROVIDERS: ids of providers left out, such as "netease qq", for
 #   one that does not answer from Cloudflare's addresses. Set it under
 #   [vars] here and deploy.
+# - TRANSLATOR: "off" leaves translating out entirely.
+# - TRANSLATION_MODEL: the model that translates; claude-haiku-5-5 unless set.

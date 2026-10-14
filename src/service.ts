@@ -1,8 +1,10 @@
 /**
  * The service put together: which providers there are, in what priority,
- * and what each needs. This is the one place that names them.
+ * what each needs, and the translator. This is the one place that names
+ * them.
  */
 
+import Anthropic from '@anthropic-ai/sdk';
 import type { LyricsCache } from './cache/cache.ts';
 import type { Service } from './api/handler.ts';
 import { VERSION } from './api/handler.ts';
@@ -16,9 +18,25 @@ import { Netease } from './providers/netease/index.ts';
 import type { Provider } from './providers/provider.ts';
 import { QQMusic } from './providers/qq/index.ts';
 import { Resolver } from './resolver/resolver.ts';
+import { anthropicModel } from './translate/anthropic.ts';
+import { Claude, PROMPT_VERSION } from './translate/claude.ts';
+import { Translation } from './translate/service.ts';
+import { MemoryTranslations } from './translate/store.ts';
+import type { TranslationStore } from './translate/store.ts';
+
+/** The model that translates unless another is named. */
+export const DEFAULT_TRANSLATION_MODEL = 'claude-haiku-5-5';
 
 export interface Settings {
   cache: LyricsCache;
+  /** Translations already made. Without one, they live in memory. */
+  translations?: TranslationStore;
+  /** The key of Chilpa's Anthropic organization. Without it the translator is unconfigured. */
+  anthropicApiKey?: string | undefined;
+  /** "off" leaves translating out entirely: no endpoint work, nothing in health. */
+  translator?: string | undefined;
+  /** The id of the model that translates. */
+  translationModel?: string | undefined;
   /** Musixmatch's key. Without it that provider is listed as unconfigured. */
   musixmatchApiKey?: string | undefined;
   /**
@@ -46,5 +64,12 @@ export function build(settings: Settings): Service {
     new Kugou(http, { priority: 6, version })
   ];
   const off = new Set((settings.disabled ?? '').split(/[\s,]+/).filter(Boolean));
-  return { resolver: new Resolver({ providers: all.filter(provider => !off.has(provider.id)), cache: settings.cache }) };
+  const resolver = new Resolver({ providers: all.filter(provider => !off.has(provider.id)), cache: settings.cache });
+  if (settings.translator === 'off') {
+    return { resolver };
+  }
+  const model = settings.translationModel || DEFAULT_TRANSLATION_MODEL;
+  const client = settings.anthropicApiKey ? anthropicModel(new Anthropic({ apiKey: settings.anthropicApiKey }), model) : undefined;
+  const translation = new Translation({ translator: new Claude(client, model), store: settings.translations ?? new MemoryTranslations(), version: PROMPT_VERSION });
+  return { resolver, translation };
 }

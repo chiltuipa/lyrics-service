@@ -11,6 +11,7 @@ import type { Service } from './api/handler.ts';
 import { MemoryCache } from './cache/memory.ts';
 import { SqlCache, d1 } from './cache/sql.ts';
 import { build } from './service.ts';
+import { SqlTranslations } from './translate/store.ts';
 
 export interface Env {
   /** The cache. Without the binding, the cache lives in memory. */
@@ -19,6 +20,12 @@ export interface Env {
   MUSIXMATCH_API_KEY?: string;
   /** Providers left out, by id: `DISABLED_PROVIDERS = "netease qq"`. */
   DISABLED_PROVIDERS?: string;
+  /** Set with `wrangler secret put ANTHROPIC_API_KEY`. Without it, nothing is translated. */
+  ANTHROPIC_API_KEY?: string;
+  /** `TRANSLATOR = "off"` leaves translating out entirely. */
+  TRANSLATOR?: string;
+  /** The model that translates, when not the default. */
+  TRANSLATION_MODEL?: string;
 }
 
 let service: Service | undefined;
@@ -28,7 +35,11 @@ export default {
     service ??= build({
       cache: env.CACHE ? new SqlCache(d1(env.CACHE)) : new MemoryCache(),
       musixmatchApiKey: env.MUSIXMATCH_API_KEY,
-      disabled: env.DISABLED_PROVIDERS
+      disabled: env.DISABLED_PROVIDERS,
+      ...(env.CACHE ? { translations: new SqlTranslations(d1(env.CACHE)) } : {}),
+      anthropicApiKey: env.ANTHROPIC_API_KEY,
+      translator: env.TRANSLATOR,
+      translationModel: env.TRANSLATION_MODEL
     });
     try {
       const client = request.headers.get('CF-Connecting-IP') || 'unknown';

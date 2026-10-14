@@ -3,7 +3,8 @@
  *
  *   PORT=8787 LYRICS_DB=/var/lib/chilpa-lyrics/cache.db node src/daemon.ts
  *
- * MUSIXMATCH_API_KEY and DISABLED_PROVIDERS mean what they mean in the Worker.
+ * MUSIXMATCH_API_KEY, DISABLED_PROVIDERS, ANTHROPIC_API_KEY, TRANSLATOR and
+ * TRANSLATION_MODEL mean what they mean in the Worker.
  *
  * The same contract as the Worker, served by the same `handle`. The cache
  * is a SQLite file (LYRICS_DB), or memory without one. HOST defaults to
@@ -17,6 +18,7 @@ import { MemoryCache } from './cache/memory.ts';
 import { SqlCache } from './cache/sql.ts';
 import type { Sql, Value } from './cache/sql.ts';
 import { build } from './service.ts';
+import { SqlTranslations } from './translate/store.ts';
 
 /** A SQLite file as a driver. */
 function sqlite(path: string): Sql {
@@ -36,10 +38,15 @@ function sqlite(path: string): Sql {
 
 const port = Number(process.env.PORT ?? '8787');
 const host = process.env.HOST ?? '127.0.0.1';
+const database = process.env.LYRICS_DB ? sqlite(process.env.LYRICS_DB) : undefined;
 const service = build({
-  cache: process.env.LYRICS_DB ? new SqlCache(sqlite(process.env.LYRICS_DB)) : new MemoryCache(),
+  cache: database ? new SqlCache(database) : new MemoryCache(),
   musixmatchApiKey: process.env.MUSIXMATCH_API_KEY,
-  disabled: process.env.DISABLED_PROVIDERS
+  disabled: process.env.DISABLED_PROVIDERS,
+  ...(database ? { translations: new SqlTranslations(database) } : {}),
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+  translator: process.env.TRANSLATOR,
+  translationModel: process.env.TRANSLATION_MODEL
 });
 
 createServer(async (incoming, outgoing) => {

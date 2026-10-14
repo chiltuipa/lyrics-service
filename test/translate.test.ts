@@ -246,3 +246,81 @@ test('lines the translator cannot do are remembered for a while', async () => {
   await translate(['Hello darkness']);
   assert.equal(fake.calls, 2, 'asked again once the memory of "none" is old');
 });
+
+import Anthropic from '@anthropic-ai/sdk';
+import { anthropicModel } from '../src/translate/anthropic.ts';
+
+/** The Anthropic client over a fetch that answers from a list and keeps what was sent. */
+function anthropic(replies: Array<{ status: number; body: unknown; headers?: Record<string, string> } | Error>) {
+  const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const queue = [...replies];
+  const client = new Anthropic({
+    apiKey: 'test-key',
+    maxRetries: 0,
+    fetch: async (input, init) => {
+      sent.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      const next = queue.shift();
+      if (next === undefined) {
+        throw new Error('nothing more was scripted');
+      }
+      if (next instanceof Error) {
+        throw next;
+      }
+      return new Response(JSON.stringify(next.body), { status: next.status, headers: { 'Content-Type': 'application/json', ...next.headers } });
+    }
+  });
+  return { client, sent };
+}
+
+const message = (text: string, stopReason = 'end_turn') => ({
+  status: 200,
+  body: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: [{ type: 'text', text }], stop_reason: stopReason, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }
+});
+const apiError = (status: number, type: string, text: string, headers?: Record<string, string>) => ({ status, body: { type: 'error', error: { type, message: text } }, headers });
+const PROMPT: Prompt = { system: 'Translate.', messages: [{ role: 'user', content: '1. Hello' }] };
+
+test('the prompt goes to the model named, without thinking and at low effort, and the text comes back', async () => {
+  const { client, sent } = anthropic([message('1. Hola')]);
+  const completion = await anthropicModel(client, 'claude-haiku-5-5').complete(PROMPT, signal());
+  assert.deepEqual(completion, { text: '1. Hola', refused: false });
+  const [request] = sent;
+  assert.match(request!.url, /\/v1\/messages$/);
+  assert.equal(request!.body.model, 'claude-haiku-5-5');
+  assert.equal(request!.body.system, 'Translate.');
+  assert.deepEqual(request!.body.messages, [{ role: 'user', content: '1. Hello' }]);
+  assert.deepEqual(request!.body.thinking, { type: 'disabled' });
+  assert.deepEqual(request!.body.output_config, { effort: 'low' });
+  assert.equal(typeof request!.body.max_tokens, 'number');
+});
+
+test('a refusal is said as such, and not as a translation', async () => {
+  const { client } = anthropic([message('I cannot help with that.', 'refusal')]);
+  assert.deepEqual(await anthropicModel(client, 'claude-haiku-5-5').complete(PROMPT, signal()), { text: 'I cannot help with that.', refused: true });
+});
+
+test('the API saying no is a ModelError with the pause it implies', async () => {
+  const pauses: Array<[ReturnType<typeof apiError> | Error, number, RegExp]> = [
+    [apiError(429, 'rate_limit_error', 'Too many requests', { 'retry-after': '30' }), 30_000, /Too many requests/],
+    [apiError(401, 'authentication_error', 'invalid x-api-key'), 24 * 3_600_000, /invalid x-api-key/],
+    [apiError(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API.'), 24 * 3_600_000, /credit balance/],
+    [apiError(529, 'overloaded_error', 'Overloaded'), 60_000, /Overloaded/],
+    [new Error('socket hang up'), 60_000, /socket hang up|Connection error/]
+  ];
+  for (const [reply, retryAfterMs, pattern] of pauses) {
+    const { client } = anthropic([reply]);
+    await assert.rejects(anthropicModel(client, 'claude-haiku-5-5').complete(PROMPT, signal()), (error: unknown) => error instanceof ModelError && error.retryAfterMs === retryAfterMs && pattern.test(error.message));
+  }
+});
+
+import { MemoryCache } from '../src/cache/memory.ts';
+import { build } from '../src/service.ts';
+
+test('the service translates with the key given, is unconfigured without one, and leaves translating out when told to', () => {
+  const withKey = build({ cache: new MemoryCache(), anthropicApiKey: 'sk-ant-test', translationModel: 'claude-haiku-5-5' });
+  assert.equal(withKey.translation?.translator.configured(), true);
+  assert.equal(withKey.translation?.translator.model, 'claude-haiku-5-5');
+  const withoutKey = build({ cache: new MemoryCache() });
+  assert.equal(withoutKey.translation?.translator.configured(), false);
+  assert.equal(withoutKey.translation?.translator.model, 'claude-haiku-5-5', 'the model has a default');
+  assert.equal(build({ cache: new MemoryCache(), anthropicApiKey: 'sk-ant-test', translator: 'off' }).translation, undefined);
+});
