@@ -40,6 +40,11 @@ test('another title by the same band is rejected', () => {
   assert.equal(judge(track(), claim('Stranger in a Strange Land', 'Iron Maiden', 306_000), timed()).kind, 'rejected');
 });
 
+test('plain lyrics match the song independently of an edition length or album title', () => {
+  const plain = parseLrc('The same words');
+  assert.ok(accepted(judge(track(), { ...claim('Wasted Years', 'Iron Maiden', 311_000), album: 'Compilation' }, plain)));
+});
+
 test('the ISRC decides when both have one', () => {
   const t = { ...track(), isrc: 'GBAYE8500152' };
   assert.equal(judge(t, { ...claim('Wasted Years', 'Iron Maiden', 306_000), isrc: 'gbaye8500152' }, timed()).kind, 'exact');

@@ -130,6 +130,10 @@ The providers, in priority order, each `ok`, `paused` (with
    two seconds off the track's length are rejected, lyrics still singing ten
    seconds after the track ends are rejected, and the names must score 0.70
    or more.
+   When an edition differs by at most five seconds, I can retain its text
+   without timing after checking the song identity again. I keep the original
+   timings in the cache so a matching edition can still use them. A timed
+   answer that fits takes priority over this text fallback.
 4. Among what passed: the finest timing wins (syllable, word, line,
    unsynced), then the provider's priority, then the better match
    (`src/ranking/rank.ts`). The first provider to answer does not win by

@@ -35,6 +35,46 @@ test('words beat lines when both are the right song', async () => {
   assert.equal(resolution.status === 'found' ? resolution.document.timing : undefined, 'word');
 });
 
+test('small edition length differences retain the words without claiming synchronization', async () => {
+  for (const [ours, theirs] of [[218_917, 222_080], [197_183, 200_053]]) {
+    const original = candidate(WORDS, theirs, { album: 'Another edition' });
+    original.document.layers = [{ kind: 'translation', language: 'es', lines: [{ line: 0, text: 'Translated', segments: [{ text: 'Translated', start_ms: 1000, space_after: false }] }] }];
+    const provider = new Fake('words', 1, 'word', found(original));
+    const result = await setup([provider]).resolve(track({ duration_ms: ours, album: 'Our edition' }));
+    assert.equal(result.status, 'found');
+    if (result.status !== 'found') continue;
+    assert.equal(result.document.timing, 'unsynced');
+    assert.equal(result.document.lines[0]?.text, original.document.lines[0]?.text);
+    assert.equal(result.document.lines[0]?.start_ms, undefined);
+    assert.equal(result.document.lines[0]?.segments, undefined);
+    assert.equal(result.document.layers?.[0]?.lines[0]?.segments, undefined);
+    assert.equal(result.document.source?.claim?.duration_ms, theirs);
+    assert.equal(original.document.timing, 'word', 'the provider document stays intact');
+  }
+});
+
+test('a reliable timed answer wins over an earlier text fallback and the cache retains original timings', async () => {
+  const fallback = new Fake('fallback', 1, 'word', found(candidate(WORDS, 203_001)));
+  const lines = new Fake('lines', 2, 'line', found(candidate(LINES, 200_900)));
+  assert.equal(from(await setup([fallback, lines]).resolve(track({ duration_ms: 200_900 }))), 'lines');
+  const { resolve } = setup([fallback]);
+  const text = await resolve(track({ duration_ms: 200_900 }));
+  assert.equal(text.status === 'found' && text.document.timing, 'unsynced');
+  const timed = await resolve(track({ duration_ms: 203_001 }));
+  assert.equal(timed.status === 'found' && timed.document.timing, 'word');
+  assert.equal(fallback.calls, 2, 'the second resolver reuses its original cached document');
+});
+
+test('text fallback preserves identity checks, the edition limit and an explicit synchronization requirement', async () => {
+  for (const one of [candidate(WORDS, 210_000), candidate(WORDS, 203_000, { title: 'Another Song' }),
+    candidate(WORDS, 203_000, { artist: 'Another Artist' }), candidate(WORDS, 203_000, { isrc: 'QZES79999999' })]) {
+    const result = await setup([new Fake('words', 1, 'word', found(one))]).resolve(track({ isrc: 'QZES72500001' }));
+    assert.equal(result.status, 'none');
+  }
+  const result = await setup([new Fake('words', 1, 'word', found(candidate(WORDS, 203_000)))]).resolve(track(), 'line');
+  assert.equal(result.status, 'none');
+});
+
 test('the right song beats a better timed wrong one', async () => {
   const wrongLength = new Fake('a', 2, 'word', found(candidate(WORDS, 260_000)));
   const right = new Fake('b', 1, 'line', found(candidate(LINES, 200_000, { isrc: 'QZES72500001' })));
@@ -183,9 +223,10 @@ test('a cached answer is judged again against the track asked about', async () =
   const { resolve } = setup([lines]);
   await resolve(track({ duration_ms: 200_000 }));
   lines.answer = none;
-  // Same names, a length the cached lyrics do not fit: the row is not served.
-  assert.deepEqual(await resolve(track({ duration_ms: 202_400 })), { status: 'none' });
-  assert.equal(lines.calls, 2);
+  // I keep the words for a nearby edition without serving its old timings.
+  const nearby = await resolve(track({ duration_ms: 202_400 }));
+  assert.equal(nearby.status === 'found' && nearby.document.timing, 'unsynced');
+  assert.equal(lines.calls, 1);
 });
 
 test('old lyrics are still served while the provider is asked again', async () => {
@@ -244,6 +285,18 @@ test('a cache that fails is a cache that is empty', async () => {
     throw new Error('the database is gone');
   };
   assert.equal(from(await new Resolver({ providers: [lines], cache }).resolve(track(), { minimumSync: 'unsynced' })), 'lines');
+});
+
+test('a negative result from the previous matcher does not hide newly acceptable lyrics', async () => {
+  const old = new MemoryCache({ parserVersion: 0 });
+  await old.putNone('words', identityOf(track()));
+  const rows = await old.get(identityOf(track()));
+  const cache = new MemoryCache();
+  cache.get = async () => rows;
+  const words = new Fake('words', 1, 'word', found(candidate(WORDS, 203_000)));
+  const result = await new Resolver({ providers: [words], cache }).resolve(track(), { minimumSync: 'unsynced' });
+  assert.equal(result.status === 'found' && result.document.timing, 'unsynced');
+  assert.equal(words.calls, 1);
 });
 
 // The two real providers, with recorded answers.

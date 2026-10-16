@@ -208,7 +208,7 @@ export function judge(track: Track, claim: Claim, document: Document): Verdict {
     weighted += 0.4 * similarity(track.album, claim.album);
     weights += 0.4;
   }
-  if (length !== undefined) {
+  if (length !== undefined && document.timing !== 'unsynced') {
     weighted += lengthScore(length);
     weights += 1;
   }

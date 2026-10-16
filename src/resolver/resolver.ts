@@ -26,7 +26,7 @@
 
 import { BUCKET_TOLERANCE, identityOf } from '../cache/cache.ts';
 import type { Found, Identity, LyricsCache, Row } from '../cache/cache.ts';
-import { accepted, judge } from '../matching/judge.ts';
+import { accepted, fold, judge, mainArtist } from '../matching/judge.ts';
 import type { Track } from '../matching/judge.ts';
 import { isEmpty, level } from '../model/document.ts';
 import type { Document, Timing } from '../model/document.ts';
@@ -72,6 +72,7 @@ export type Defer = (work: Promise<unknown>) => void;
 interface Contender extends Ranked {
   provider: Provider;
   candidate: Candidate;
+  document: Document;
 }
 
 interface Failure {
@@ -114,9 +115,9 @@ export class Resolver {
         if (isEmpty(candidate.document)) {
           continue;
         }
-        const verdict = judge(track, candidate.claim, candidate.document);
-        if (accepted(verdict)) {
-          passed.push({ provider, candidate, timing: candidate.document.timing, priority: provider.priority, score: verdict.score });
+        const presentation = present(track, candidate);
+        if (presentation) {
+          passed.push({ provider, candidate, document: presentation.document, timing: presentation.document.timing, priority: provider.priority, score: presentation.score });
         }
       }
       const top = best(passed);
@@ -143,7 +144,7 @@ export class Resolver {
       const age = nowS - row.fetchedAt;
       if (!row.found) {
         // "None" was said for one length; it says nothing about another.
-        if (row.bucket === identity.bucket && age < NONE_FOR_S) {
+        if (row.parser === this.cache.parserVersion && row.bucket === identity.bucket && age < NONE_FOR_S) {
           seen.add(row.provider);
           settled.add(row.provider);
         }
@@ -232,8 +233,8 @@ export class Resolver {
 
     const winner = best(contenders);
     if (winner && level(winner.timing) >= level(preferences.minimumSync)) {
-      const { provider, candidate } = winner;
-      return { status: 'found', document: { ...candidate.document, source: { provider: provider.id, name: provider.name, claim: candidate.claim } } };
+      const { provider, candidate, document } = winner;
+      return { status: 'found', document: { ...document, source: { provider: provider.id, name: provider.name, claim: candidate.claim } } };
     }
     if (failures.length > 0) {
       const waits = failures.map(f => f.retryAfterMs).filter((w): w is number => w !== undefined);
@@ -257,9 +258,9 @@ export class Resolver {
     this.health.succeeded(provider.id);
     const passed: Array<Ranked & { candidate: Candidate }> = [];
     for (const candidate of answer.status === 'found' ? answer.candidates : []) {
-      const verdict = judge(track, candidate.claim, candidate.document);
-      if (accepted(verdict) && !isEmpty(candidate.document)) {
-        passed.push({ candidate, timing: candidate.document.timing, priority: provider.priority, score: verdict.score });
+      const presentation = present(track, candidate);
+      if (presentation && !isEmpty(presentation.document)) {
+        passed.push({ candidate, timing: presentation.document.timing, priority: provider.priority, score: presentation.score });
       }
     }
     await this.remember(identity, provider, best(passed)?.candidate);
@@ -279,6 +280,28 @@ export class Resolver {
       clearTimeout(alarm);
     }
   }
+}
+
+/** I retain text for nearby editions without presenting their timing as reliable. */
+function present(track: Track, candidate: Candidate): { document: Document; score: number } | undefined {
+  let document = candidate.document;
+  let verdict = judge(track, candidate.claim, document);
+  const length = candidate.claim.duration_ms ?? document.duration_ms;
+  const title = candidate.claim.title ?? document.title;
+  const artist = candidate.claim.artist ?? document.artist;
+  if (!accepted(verdict) && document.timing !== 'unsynced' && track.duration_ms !== undefined
+      && length !== undefined && Math.abs(track.duration_ms - length) <= 5_000
+      && title !== undefined && artist !== undefined && fold(title) === fold(track.title)
+      && fold(mainArtist(artist)) === fold(mainArtist(track.artist))) {
+    document = {
+      ...document, timing: 'unsynced',
+      lines: document.lines.map(({ start_ms, end_ms, segments, ...line }) => line),
+      ...(document.layers ? { layers: document.layers.map(layer => ({ ...layer,
+        lines: layer.lines.map(({ segments, ...line }) => line) })) } : {})
+    };
+    verdict = judge(track, candidate.claim, document);
+  }
+  return accepted(verdict) ? { document, score: verdict.score } : undefined;
 }
 
 function found(candidate: Candidate): Found {
