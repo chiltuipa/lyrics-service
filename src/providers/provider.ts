@@ -50,6 +50,12 @@ export interface Provider {
   /** 1 wins a tie against 2. Identity and timing are decided before it. */
   readonly priority: number;
   readonly capabilities: Capabilities;
+  /**
+   * Its Latin-script lyrics come without the letters outside ASCII ("für"
+   * as "fr"). When it wins, the answer waits for another provider's text,
+   * and the letters are put back from it (`model/letters.ts`).
+   */
+  readonly dropsLetters?: boolean;
   /** False while it lacks what it needs to work, such as its key. */
   configured(): boolean;
   lookup(track: Track, signal: AbortSignal): Promise<Answer>;

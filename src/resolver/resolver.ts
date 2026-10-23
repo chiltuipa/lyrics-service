@@ -17,6 +17,8 @@
  *    wait ends as soon as nobody left could change the winner.
  * 6. What each provider gave is remembered: its best candidate, or that it
  *    had none. A provider that failed is remembered as nothing at all.
+ * 7. A winner whose provider drops letters ("für" as "fr") waits for
+ *    another provider's text too, and gets its letters back from it.
  *
  * The answer is one of three, and they are never folded into each other:
  * found, none (every provider that could answer said so), or failed (no
@@ -29,6 +31,7 @@ import type { Found, Identity, LyricsCache, Row } from '../cache/cache.ts';
 import { accepted, fold, judge, mainArtist } from '../matching/judge.ts';
 import type { Track } from '../matching/judge.ts';
 import { isEmpty, level } from '../model/document.ts';
+import { mendLetters } from '../model/letters.ts';
 import type { Document, Timing } from '../model/document.ts';
 import { failed, finest } from '../providers/provider.ts';
 import type { Answer, Candidate, Provider } from '../providers/provider.ts';
@@ -126,6 +129,9 @@ export class Resolver {
       }
       return top;
     };
+    /** A winner that drops letters, with no other provider's text yet to put them back from. */
+    const wantsText = (winner: Contender | undefined) =>
+      winner !== undefined && winner.provider.dropsLetters === true && contenders.every(c => c.provider === winner.provider);
 
     // 1. What the cache knows. A cache that fails is a cache that is empty.
     let rows: Row[] = [];
@@ -178,7 +184,7 @@ export class Resolver {
         continue;
       }
       const pause = this.health.pause(provider.id);
-      if (!canBeat(reach(provider), best(contenders))) {
+      if (!canBeat(reach(provider), best(contenders)) && !wantsText(best(contenders))) {
         // It cannot change this answer. If what it gave is old, it is asked
         // again without holding the answer up.
         if (old.has(provider.id) && pause === 0) {
@@ -206,7 +212,7 @@ export class Resolver {
       });
       while (waiting.size > 0) {
         const winner = best(contenders);
-        if (winner && ![...waiting.keys()].some(id => canBeat(reach(byId.get(id)!), winner))) {
+        if (winner && ![...waiting.keys()].some(id => canBeat(reach(byId.get(id)!), winner)) && !wantsText(winner)) {
           break;
         }
         const next = await Promise.race([deadline, ...waiting.values()]);
@@ -233,7 +239,8 @@ export class Resolver {
 
     const winner = best(contenders);
     if (winner && level(winner.timing) >= level(preferences.minimumSync)) {
-      const { provider, candidate, document } = winner;
+      const { provider, candidate } = winner;
+      const document = mendLetters(winner.document, contenders.filter(c => c !== winner).map(c => c.document));
       return { status: 'found', document: { ...document, source: { provider: provider.id, name: provider.name, claim: candidate.claim } } };
     }
     if (failures.length > 0) {

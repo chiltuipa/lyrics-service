@@ -82,6 +82,8 @@ export class Kugou implements Provider {
   readonly name = 'Kugou';
   readonly priority: number;
   readonly capabilities: Capabilities = { plain: true, line: true, word: true, syllable: false };
+  // Its KRC and its LRC alike: Rammstein's "Adios" comes as "Nichts war fr dich".
+  readonly dropsLetters = true;
   private readonly http: Http;
   private readonly userAgent: string;
 
