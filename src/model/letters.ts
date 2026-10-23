@@ -5,9 +5,10 @@
  * Kugou sends Latin-script lyrics without their letters outside ASCII:
  * "Nichts war fr dich" for "Nichts war für dich", in its KRC and its LRC
  * alike (seen 2026-10-22). A line is mended only when another document has
- * a line that is the same text with such letters in it. Nothing else in the
- * line changes, its timing stays, and its words are mended with it; a line
- * whose words cannot be mended stays as it came.
+ * a line that is the same text with such letters in it, or the same but for
+ * one word. Nothing else in the line changes, its timing stays, and its
+ * words are mended with it; a line whose words cannot be mended stays as it
+ * came.
  */
 
 import type { Document, Line, Segment } from './document.ts';
@@ -50,6 +51,36 @@ export function mended(ours: string, theirs: string): string | undefined {
     }
   }
   return i === a.length && put ? out : undefined;
+}
+
+/**
+ * `ours` with letters put back word by word from a line that is the same
+ * but for one word, or undefined when it is not that close. Kugou also has
+ * its own slips ("Nicht ist fr dich" for "Nichts ist für dich"): the word
+ * that differs stays as it came, and only lost letters come back.
+ */
+export function mendedByWords(ours: string, theirs: string): string | undefined {
+  const a = spaced(ours).split(' ');
+  const b = spaced(theirs).split(' ');
+  if (a.length !== b.length || a.length < 3) {
+    return undefined;
+  }
+  let differing = 0;
+  let put = false;
+  const out = a.map((word, k) => {
+    const other = b[k] ?? '';
+    if (word.toLowerCase() === other.toLowerCase()) {
+      return word;
+    }
+    const whole = mended(word, other);
+    if (whole !== undefined) {
+      put = true;
+      return whole;
+    }
+    differing += 1;
+    return word;
+  });
+  return put && differing <= 1 ? out.join(' ') : undefined;
 }
 
 /**
@@ -96,11 +127,13 @@ function mendedWords(segments: Segment[], text: string): Segment[] | undefined {
 /** `document` with the letters the others have put back where its lines lost them. */
 export function mendLetters(document: Document, others: Document[]): Document {
   const twins = new Map<string, string[]>();
+  const lettered: string[] = [];
   for (const other of others) {
     for (const line of other.lines) {
       const key = skeleton(line.text);
       if (key !== '' && Array.from(line.text).some(lost)) {
         twins.set(key, [...(twins.get(key) ?? []), line.text]);
+        lettered.push(line.text);
       }
     }
   }
@@ -109,8 +142,11 @@ export function mendLetters(document: Document, others: Document[]): Document {
   }
   let changed = false;
   const lines = document.lines.map((line): Line => {
-    for (const theirs of twins.get(skeleton(line.text)) ?? []) {
-      const text = mended(line.text, theirs);
+    // Its twin first, then a line that is the same but for one word.
+    const fixes = [...(twins.get(skeleton(line.text)) ?? []).map(theirs => () => mended(line.text, theirs)),
+      ...lettered.map(theirs => () => mendedByWords(line.text, theirs))];
+    for (const fix of fixes) {
+      const text = fix();
       if (text === undefined) {
         continue;
       }

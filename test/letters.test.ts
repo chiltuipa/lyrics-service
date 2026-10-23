@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mendLetters, mended } from '../src/model/letters.ts';
+import { mendLetters, mended, mendedByWords } from '../src/model/letters.ts';
 import type { Document, Line } from '../src/model/document.ts';
 import { MemoryCache } from '../src/cache/memory.ts';
 import { Resolver } from '../src/resolver/resolver.ts';
@@ -25,6 +25,14 @@ test('a line gets back only the letters outside ASCII that it lost', () => {
   assert.equal(mended('Nichts war fr dich', 'Nichts war für mich'), undefined, 'another line');
   assert.equal(mended('Nichts war fur dich', 'Nichts war für dich'), undefined, 'a letter in its place is not a lost one');
   assert.equal(mended('Nichts war für dich', 'Nichts war für dich'), undefined, 'nothing to put back');
+});
+
+test('a line the same but for one word gets back the letters of the others', () => {
+  assert.equal(mendedByWords('Nicht ist fr dich', 'Nichts ist für dich'), 'Nicht ist für dich', "Kugou's own slip stays");
+  assert.equal(mendedByWords('Nicht war fr dich', 'Nichts ist für dich'), undefined, 'two words apart is another line');
+  assert.equal(mendedByWords('fr dich', 'für mich'), undefined, 'too short to tell');
+  const out = mendLetters(document(words('Nicht', 'ist', 'fr', 'dich')), [plain('Nichts ist für dich')]);
+  assert.deepEqual(out.lines[0]!.segments!.map(s => s.text), ['Nicht', 'ist', 'für', 'dich']);
 });
 
 test('the words of a mended line get their letters, timings untouched', () => {
