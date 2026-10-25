@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { identityOf } from '../src/cache/cache.ts';
+import { fingerprint } from '../src/cache/rejections.ts';
 import { MemoryCache } from '../src/cache/memory.ts';
 import type { Timing } from '../src/model/document.ts';
 import { Lrclib } from '../src/providers/lrclib/index.ts';
@@ -125,7 +126,8 @@ test('the answer says who gave it and what recording it was for', async () => {
   const lines = new Fake('lines', 1, 'line', found(candidate(LINES, 200_300, { album: 'An Album' })));
   const resolution = await setup([lines]).resolve();
   assert.deepEqual(resolution.status === 'found' ? resolution.document.source : undefined, {
-    provider: 'lines', name: 'LINES', claim: { title: 'Song', artist: 'Someone', album: 'An Album', duration_ms: 200_300 }
+    provider: 'lines', name: 'LINES', claim: { title: 'Song', artist: 'Someone', album: 'An Album', duration_ms: 200_300 },
+    result_id: await fingerprint(candidate(LINES).document)
   });
 });
 

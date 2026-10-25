@@ -16,6 +16,7 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { handle, json } from './api/handler.ts';
 import { MemoryCache } from './cache/memory.ts';
+import { SqlRejections } from './cache/rejections.ts';
 import { SqlCache } from './cache/sql.ts';
 import type { Sql, Value } from './cache/sql.ts';
 import { build } from './service.ts';
@@ -42,6 +43,7 @@ const host = process.env.HOST ?? '127.0.0.1';
 const database = process.env.LYRICS_DB ? sqlite(process.env.LYRICS_DB) : undefined;
 const service = build({
   cache: database ? new SqlCache(database) : new MemoryCache(),
+  ...(database ? { rejections: new SqlRejections(database) } : {}),
   musixmatchApiKey: process.env.MUSIXMATCH_API_KEY,
   disabled: process.env.DISABLED_PROVIDERS,
   ...(database ? { translations: new SqlTranslations(database) } : {}),

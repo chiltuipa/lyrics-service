@@ -5,6 +5,7 @@
  */
 
 import type { LyricsCache } from './cache/cache.ts';
+import type { Rejections } from './cache/rejections.ts';
 import type { Service } from './api/handler.ts';
 import { VERSION } from './api/handler.ts';
 import { Amll } from './providers/amll/index.ts';
@@ -28,6 +29,7 @@ export const DEFAULT_TRANSLATION_MODEL = 'claude-haiku-5-5';
 
 export interface Settings {
   cache: LyricsCache;
+  rejections?: Rejections;
   /** Translations already made. Without one, they live in memory. */
   translations?: TranslationStore;
   /** The key of Chilpa's Anthropic organization. Without it the translator is unconfigured. */
@@ -65,7 +67,8 @@ export function build(settings: Settings): Service {
     new Kugou(http, { priority: 6, version })
   ];
   const off = new Set((settings.disabled ?? '').split(/[\s,]+/).filter(Boolean));
-  const resolver = new Resolver({ providers: all.filter(provider => !off.has(provider.id)), cache: settings.cache });
+  const resolver = new Resolver({ providers: all.filter(provider => !off.has(provider.id)), cache: settings.cache,
+    ...(settings.rejections ? { rejections: settings.rejections } : {}) });
   if (settings.translator === 'off') {
     return { resolver };
   }

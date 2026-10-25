@@ -10,6 +10,16 @@ const track = (): Track => ({ title: 'Wasted Years', artist: 'Iron Maiden', albu
 const claim = (title: string, artist: string, durationMs: number): Claim => ({ title, artist, duration_ms: durationMs });
 const timed = () => parseLrc('[00:10.00]From the coast of gold\n');
 
+test('search metadata cannot hide a document naming another song', () => {
+  const track: Track = { title: 'Dooby Dooby Wah', artist: 'Ritchie Valens', duration_ms: 113_000 };
+  const claim: Claim = { ...track };
+  const document = parseLrc('[ti:We Belong Together]\n[ar:Ritchie Valens]\n[00:01.00]A recorded line');
+  assert.equal(judge(track, claim, document).kind, 'rejected');
+  assert.equal(judge(track, claim, { ...document, timing: 'unsynced' }).kind, 'rejected');
+  assert.equal(judge({ ...track, isrc: 'USAAA1234567' }, { ...claim, isrc: 'USAAA1234567' }, document).kind, 'rejected');
+  assert.ok(accepted(judge(track, claim, { ...document, title: 'Dooby Dooby Wah (Remastered)' })));
+});
+
 test('edits are counted', () => {
   assert.equal(editDistance('kitten', 'sitting'), 3);
   assert.equal(editDistance('', 'abc'), 3);

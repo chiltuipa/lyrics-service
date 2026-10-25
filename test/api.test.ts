@@ -8,6 +8,7 @@ import { handle } from '../src/api/handler.ts';
 import type { Service } from '../src/api/handler.ts';
 import type { LyricsCache } from '../src/cache/cache.ts';
 import { MemoryCache } from '../src/cache/memory.ts';
+import { fingerprint } from '../src/cache/rejections.ts';
 import { SqlCache } from '../src/cache/sql.ts';
 import type { Sql } from '../src/cache/sql.ts';
 import type { Provider } from '../src/providers/provider.ts';
@@ -40,7 +41,7 @@ test('found is the document, with who gave it', async () => {
       schema: 1,
       timing: 'line',
       lines: [{ start_ms: 1_000, text: 'Line timed' }],
-      source: { provider: 'lines', name: 'LINES', claim: { title: 'Song', artist: 'Someone', duration_ms: 200_000 } }
+      source: { provider: 'lines', name: 'LINES', claim: { title: 'Song', artist: 'Someone', duration_ms: 200_000 }, result_id: await fingerprint(candidate(LINES).document) }
     }
   });
 });

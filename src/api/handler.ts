@@ -7,7 +7,7 @@ import { finest } from '../providers/provider.ts';
 import type { Defer, Resolver } from '../resolver/resolver.ts';
 import { MAX_TRANSLATE_REQUEST_BYTES, TRANSLATE_PATH, readTranslateRequest } from '../translate/contract.ts';
 import type { Translation } from '../translate/service.ts';
-import { BadRequest, MAX_REQUEST_BYTES, RESOLVE_PATH, SCHEMA, readRequest } from './contract.ts';
+import { BadRequest, MAX_REQUEST_BYTES, REJECT_PATH, RESOLVE_PATH, SCHEMA, readRequest, readRejection } from './contract.ts';
 
 export const SERVICE = 'Chilpa Lyrics';
 export const VERSION = '1.1.0';
@@ -167,12 +167,12 @@ export async function handle(request: Request, service: Service, client = 'unkno
     if (request.method !== 'GET') {
       return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
     }
-    return path === '/' ? json({ service: SERVICE, version: VERSION, schema: SCHEMA, endpoints: [`POST ${RESOLVE_PATH}`, `POST ${TRANSLATE_PATH}`, 'GET /v1/health'] }) : json(health(service));
+    return path === '/' ? json({ service: SERVICE, version: VERSION, schema: SCHEMA, endpoints: [`POST ${RESOLVE_PATH}`, `POST ${REJECT_PATH}`, `POST ${TRANSLATE_PATH}`, 'GET /v1/health'] }) : json(health(service));
   }
   if (path === TRANSLATE_PATH) {
     return translate(request, service, client, defer);
   }
-  if (path !== RESOLVE_PATH) {
+  if (path !== RESOLVE_PATH && path !== REJECT_PATH) {
     return json({ error: 'Not found' }, 404);
   }
   if (request.method !== 'POST') {
@@ -181,6 +181,19 @@ export async function handle(request: Request, service: Service, client = 'unkno
   const wait = overLimit(client, service.perMinute ?? 120);
   if (wait > 0) {
     return json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(wait) });
+  }
+
+  if (path === REJECT_PATH) {
+    const asked = await parsed(request, MAX_REQUEST_BYTES, readRejection);
+    if (asked instanceof Response) return asked;
+    let accepted: boolean;
+    try {
+      accepted = await service.resolver.reject(asked.track, asked.provider, asked.fingerprint);
+    } catch {
+      return json({ schema: SCHEMA, error: 'The report could not be saved' }, 503, { 'Retry-After': '60' });
+    }
+    return accepted ? json({ schema: SCHEMA, status: 'rejected' })
+      : json({ schema: SCHEMA, error: 'This result is no longer in the recording cache' }, 409);
   }
 
   const asked = await parsed(request, MAX_REQUEST_BYTES, readRequest);
