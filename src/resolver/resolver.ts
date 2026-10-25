@@ -38,6 +38,8 @@ import type { Answer, Candidate, Provider } from '../providers/provider.ts';
 import { best, canBeat } from '../ranking/rank.ts';
 import type { Ranked } from '../ranking/rank.ts';
 import { Health } from './health.ts';
+import { fingerprint, MemoryRejections } from '../cache/rejections.ts';
+import type { Rejections } from '../cache/rejections.ts';
 
 /** How long found lyrics are served before the provider is asked again. */
 export const FOUND_FRESH_S = 30 * 24 * 3_600;
@@ -61,6 +63,7 @@ export type Resolution =
 export interface ResolverOptions {
   providers: Provider[];
   cache: LyricsCache;
+  rejections?: Rejections;
   health?: Health;
   now?: () => number;
   /** How long one provider is waited for. */
@@ -76,6 +79,7 @@ interface Contender extends Ranked {
   provider: Provider;
   candidate: Candidate;
   document: Document;
+  resultId: string;
 }
 
 interface Failure {
@@ -88,6 +92,7 @@ export class Resolver {
   readonly providers: Provider[];
   readonly health: Health;
   private readonly cache: LyricsCache;
+  private readonly rejections: Rejections;
   private readonly now: () => number;
   private readonly providerTimeoutMs: number;
   private readonly deadlineMs: number;
@@ -95,6 +100,7 @@ export class Resolver {
   constructor(options: ResolverOptions) {
     this.providers = [...options.providers].sort((a, b) => a.priority - b.priority);
     this.cache = options.cache;
+    this.rejections = options.rejections ?? new MemoryRejections();
     this.now = options.now ?? (() => Date.now());
     this.health = options.health ?? new Health(this.now);
     this.providerTimeoutMs = options.providerTimeoutMs ?? 4_000;
@@ -103,6 +109,10 @@ export class Resolver {
 
   async resolve(track: Track, preferences: Preferences, defer: Defer = work => void work.catch(() => {})): Promise<Resolution> {
     const identity = identityOf(track);
+    const rejected = await this.rejections.get(identity);
+    const blocked = new Set<string>();
+    const writes: Promise<void>[] = [];
+    const rememberLater = (write: Promise<void>) => { writes.push(write); defer(write); };
     const providers = preferences.providers === undefined ? this.providers : this.providers.filter(p => preferences.providers!.includes(p.id));
     const byId = new Map(providers.map(p => [p.id, p]));
     const contenders: Contender[] = [];
@@ -112,15 +122,20 @@ export class Resolver {
     /** Providers whose lyrics for this song are old: served, and asked again. */
     const old = new Set<string>();
 
-    const consider = (provider: Provider, candidates: Candidate[]): Contender | undefined => {
+    const consider = async (provider: Provider, candidates: Candidate[]): Promise<Contender | undefined> => {
       const passed: Contender[] = [];
       for (const candidate of candidates) {
         if (isEmpty(candidate.document)) {
           continue;
         }
+        const resultId = await fingerprint(candidate.document);
+        if (rejected.some(row => row.provider === provider.id && row.fingerprint === resultId)) {
+          blocked.add(provider.id);
+          continue;
+        }
         const presentation = present(track, candidate);
         if (presentation) {
-          passed.push({ provider, candidate, document: presentation.document, timing: presentation.document.timing, priority: provider.priority, score: presentation.score });
+          passed.push({ provider, candidate, resultId, document: presentation.document, timing: presentation.document.timing, priority: provider.priority, score: presentation.score });
         }
       }
       const top = best(passed);
@@ -159,12 +174,12 @@ export class Resolver {
       // A row from an older reader is read again from what the provider sent.
       const current = row.parser === this.cache.parserVersion;
       const candidate: Candidate | undefined = current ? row.found : row.found.raw !== undefined ? provider.read(row.found.raw) : undefined;
-      if (!candidate || !consider(provider, [candidate])) {
+      if (!candidate || !await consider(provider, [candidate])) {
         continue;
       }
       seen.add(row.provider);
       if (!current) {
-        defer(this.cache.putFound(identity, provider.id, found(candidate)));
+        rememberLater(this.cache.putFound(identity, provider.id, found(candidate)));
       }
       if (age < FOUND_FRESH_S) {
         settled.add(row.provider);
@@ -230,18 +245,21 @@ export class Resolver {
           continue;
         }
         this.health.succeeded(provider.id);
-        const top = answer.status === 'found' ? consider(provider, answer.candidates) : undefined;
-        defer(this.remember(identity, provider, top?.candidate));
+        const top = answer.status === 'found' ? await consider(provider, answer.candidates) : undefined;
+        if (top || !blocked.has(provider.id)) rememberLater(this.remember(identity, provider, top?.candidate));
       }
       clearTimeout(alarm);
       abort.abort();
     }
 
-    const winner = best(contenders);
+    await Promise.allSettled(writes);
+    const latest = await this.rejections.get(identity);
+    const eligible = contenders.filter(one => !latest.some(row => row.provider === one.provider.id && row.fingerprint === one.resultId));
+    const winner = best(eligible);
     if (winner && level(winner.timing) >= level(preferences.minimumSync)) {
       const { provider, candidate } = winner;
-      const document = mendLetters(winner.document, contenders.filter(c => c !== winner).map(c => c.document));
-      return { status: 'found', document: { ...document, source: { provider: provider.id, name: provider.name, claim: candidate.claim } } };
+      const document = mendLetters(winner.document, eligible.filter(c => c !== winner).map(c => c.document));
+      return { status: 'found', document: { ...document, source: { provider: provider.id, name: provider.name, claim: candidate.claim, result_id: winner.resultId } } };
     }
     if (failures.length > 0) {
       const waits = failures.map(f => f.retryAfterMs).filter((w): w is number => w !== undefined);
@@ -249,6 +267,21 @@ export class Resolver {
       return waits.length > 0 ? failed(error, Math.min(...waits)) as Resolution : { status: 'failed', error };
     }
     return { status: 'none' };
+  }
+
+  /** I accept only a result already present in this recording's provider cache. */
+  async reject(track: Track, provider: string, resultId: string): Promise<boolean> {
+    const identity = identityOf(track);
+    if ((await this.rejections.get(identity)).some(row => row.provider === provider && row.fingerprint === resultId)) return true;
+    const rows = await this.cache.get(identity);
+    const matching: Row[] = [];
+    for (const row of rows) {
+      if (row.provider === provider && row.found && await fingerprint(row.found.document) === resultId) matching.push(row);
+    }
+    if (matching.length === 0) return false;
+    await this.rejections.put(identity, { provider, fingerprint: resultId });
+    for (const row of matching) await this.cache.invalidate({ key: identity.key, bucket: row.bucket }, provider);
+    return true;
   }
 
   /** 6. A provider's best candidate, or the fact that it has none for this song. */
@@ -264,13 +297,18 @@ export class Resolver {
     }
     this.health.succeeded(provider.id);
     const passed: Array<Ranked & { candidate: Candidate }> = [];
+    const rejected = await this.rejections.get(identity);
+    let blocked = false;
     for (const candidate of answer.status === 'found' ? answer.candidates : []) {
+      const resultId = await fingerprint(candidate.document);
+      if (rejected.some(row => row.provider === provider.id && row.fingerprint === resultId)) { blocked = true; continue; }
       const presentation = present(track, candidate);
       if (presentation && !isEmpty(presentation.document)) {
         passed.push({ candidate, timing: presentation.document.timing, priority: provider.priority, score: presentation.score });
       }
     }
-    await this.remember(identity, provider, best(passed)?.candidate);
+    const winner = best(passed);
+    if (winner || !blocked) await this.remember(identity, provider, winner?.candidate);
   }
 
   /** One provider, with its own time limit. It never rejects. */

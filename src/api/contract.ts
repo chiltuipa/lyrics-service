@@ -22,6 +22,7 @@ import type { Preferences } from '../resolver/resolver.ts';
 
 export const SCHEMA = 1;
 export const RESOLVE_PATH = '/v1/lyrics/resolve';
+export const REJECT_PATH = '/v1/lyrics/reject';
 /** The largest request read. A track's names are a few hundred bytes. */
 export const MAX_REQUEST_BYTES = 16 * 1024;
 const MAX_TEXT = 512;
@@ -133,4 +134,13 @@ export function readRequest(value: unknown): ResolveRequest {
     }
   }
   return { track, preferences };
+}
+
+export function readRejection(value: unknown): { track: Track; provider: string; fingerprint: string } {
+  const body = readBody(value);
+  const provider = body.provider;
+  const fingerprint = body.fingerprint;
+  if (typeof provider !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(provider)) throw new BadRequest('provider must be a provider id');
+  if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) throw new BadRequest('fingerprint must be a result id');
+  return { track: readTrack(body.track), provider, fingerprint };
 }

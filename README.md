@@ -65,12 +65,38 @@ reaches, read from the lines themselves. `document.source` says which
 provider gave it and what recording that provider said it was for:
 
 ```json
-"source": { "provider": "lrclib", "name": "LRCLIB",
+"source": { "provider": "lrclib", "name": "LRCLIB", "result_id": "<64 lowercase hex characters>",
             "claim": { "title": "...", "artist": "...", "album": "...", "duration_ms": 307000, "isrc": "..." } }
 ```
 
 `test/golden/*.json` are whole request and answer pairs. This repository's
 tests make them and Chilpa's client tests read them.
+
+### `POST /v1/lyrics/reject`
+
+I exclude one provider result for one recording across this deployment's
+clients. I accept the track object from `resolve`, its `source.provider`,
+and its `source.result_id` as `fingerprint`:
+
+```json
+{
+  "schema": 1,
+  "track": { "title": "Song", "artist": "Artist", "duration_ms": 200000 },
+  "provider": "lrclib",
+  "fingerprint": "<the result_id returned by resolve>"
+}
+```
+
+I return `200 {"schema":1,"status":"rejected"}` for a cached result or an
+already recorded report. An unknown result is 409; invalid input is 400;
+unavailable report storage is 503. The existing client gate and request
+limit also apply. I send no lyric text in a report.
+
+I hash the provider's original lead text with SHA-256, without translation
+or timing, before any timing repair. I keep reports in a separate SQLite/D1
+table, without expiry. Normal cache eviction does not remove them. Another
+provider or different text can still answer for this recording.
+A retry can use the existing `providers` allowlist to ask another source.
 
 ### `POST /v1/lyrics/translate`
 

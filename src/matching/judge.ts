@@ -176,6 +176,11 @@ const stated = (text: string | undefined) => (text !== undefined && text.trim() 
 
 /** Judges whether a document, claiming to be `claim`, belongs to `track`. */
 export function judge(track: Track, claim: Claim, document: Document): Verdict {
+  // Search metadata cannot override a downloaded document naming another song.
+  const embeddedTitle = stated(document.title);
+  if (track.title.trim() !== '' && embeddedTitle !== undefined && similarity(track.title, embeddedTitle) < 0.5) {
+    return REJECTED;
+  }
   const ours = stated(track.isrc);
   const theirs = stated(claim.isrc);
   if (ours !== undefined && theirs !== undefined) {

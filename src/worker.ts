@@ -10,6 +10,7 @@ import { handle, json } from './api/handler.ts';
 import type { Service } from './api/handler.ts';
 import { MemoryCache } from './cache/memory.ts';
 import { SqlCache, d1 } from './cache/sql.ts';
+import { SqlRejections } from './cache/rejections.ts';
 import { build } from './service.ts';
 import { SqlTranslations } from './translate/store.ts';
 
@@ -36,6 +37,7 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     service ??= build({
       cache: env.CACHE ? new SqlCache(d1(env.CACHE)) : new MemoryCache(),
+      ...(env.CACHE ? { rejections: new SqlRejections(d1(env.CACHE)) } : {}),
       musixmatchApiKey: env.MUSIXMATCH_API_KEY,
       disabled: env.DISABLED_PROVIDERS,
       ...(env.CACHE ? { translations: new SqlTranslations(d1(env.CACHE)) } : {}),

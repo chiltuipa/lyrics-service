@@ -97,6 +97,8 @@ export interface Source {
   /** What a screen shows. */
   name: string;
   claim?: Claim;
+  /** Opaque text identity, for rejecting this result for this recording. */
+  result_id?: string;
 }
 
 /** A track's lyrics. */
