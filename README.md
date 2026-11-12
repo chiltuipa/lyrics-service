@@ -139,6 +139,47 @@ endpoint answers "none"; a key that is not scoped to one workspace also
 needs `ANTHROPIC_WORKSPACE_ID`; `TRANSLATOR=off` leaves it out entirely.
 The secrets go in with `sh scripts/put-secrets.sh`.
 
+### `POST /v1/lyrics/romanize`
+
+Pronunciation in Latin script for lyrics the client already has:
+
+```json
+{
+  "schema": 1,
+  "scheme": "standard",
+  "from": "ja",
+  "track": { "title": "Synthetic", "artist": "Fixture" },
+  "lines": ["東京", "Hello", "東京"]
+}
+```
+
+`from` and `track` are optional. `scheme` defaults to `standard`: modified
+Hepburn for Japanese, pronunciation-based Revised Romanization for Korean,
+Hanyu Pinyin with tones for Mandarin, and conventional readings for other
+scripts. The model receives the complete document, including repeated lines,
+and is asked to treat mixed-language passages separately. This operation
+does not translate meaning or generate timings.
+
+A successful reply contains a `layer` of kind `romanization`, indexed by the
+original line positions, with a Latin-script language tag such as
+`ja-Latn-hepburn`. Latin-only lines need no model call. Unknown readings may
+be omitted; malformed model output is a failure, never a cached absence.
+The response statuses and `Retry-After` behavior match the translate endpoint.
+
+The request limit is 128 KiB of UTF-8, at most 200 lines of 500 characters.
+Each service instance permits eight in-flight generations with a 25-second
+hard timeout, shares identical work, and serves cached results across clients.
+Cache identity includes the full text, source language, scheme, track context,
+model and prompt revision; it is separate from translation identity.
+Translation and romanization share the client generation allowance and model
+health. They use the same model configuration and credentials.
+
+The client must expose pronunciation as an opt-in, disabled by default.
+It should use a supplied pronunciation layer first, request generation only
+when missing, and preserve the original lines and timing alongside the layer.
+Structural and script validation cannot certify every reading, especially a
+special sung reading that the original text does not state.
+
 ### `GET /v1/health`
 
 The providers, in priority order, each `ok`, `paused` (with

@@ -58,7 +58,7 @@ export function readTranslateRequest(value: unknown): TranslateRequest {
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > MAX_LINES) {
     throw new BadRequest(`lines must be a list of 1 to ${MAX_LINES} lines`);
   }
-  if (lines.some(line => typeof line !== 'string' || line.length > MAX_LINE_CHARS)) {
+  if (lines.some(line => typeof line !== 'string' || Array.from(line).length > MAX_LINE_CHARS)) {
     throw new BadRequest(`lines must be strings of at most ${MAX_LINE_CHARS} characters`);
   }
   const request: TranslateRequest = { language: language(body.language, 'language', true)!, lines: lines as string[] };

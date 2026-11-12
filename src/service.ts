@@ -23,6 +23,8 @@ import { Claude, PROMPT_VERSION } from './translate/claude.ts';
 import { Translation } from './translate/service.ts';
 import { MemoryTranslations } from './translate/store.ts';
 import type { TranslationStore } from './translate/store.ts';
+import { ClaudeRomanizer } from './romanize/claude.ts';
+import { Romanization } from './romanize/service.ts';
 
 /** The model that translates unless another is named. */
 export const DEFAULT_TRANSLATION_MODEL = 'claude-haiku-5-5';
@@ -76,6 +78,8 @@ export function build(settings: Settings): Service {
   const client = settings.anthropicApiKey
     ? anthropicModel(anthropicClient({ apiKey: settings.anthropicApiKey, workspaceId: settings.anthropicWorkspaceId }), model)
     : undefined;
-  const translation = new Translation({ translator: new Claude(client, model), store: settings.translations ?? new MemoryTranslations(), version: PROMPT_VERSION });
-  return { resolver, translation };
+  const store = settings.translations ?? new MemoryTranslations();
+  const translation = new Translation({ translator: new Claude(client, model), store, version: PROMPT_VERSION });
+  const romanization = new Romanization({ romanizer: new ClaudeRomanizer(client, model), store, health: translation.health });
+  return { resolver, translation, romanization };
 }

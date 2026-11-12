@@ -7,15 +7,18 @@ import { finest } from '../providers/provider.ts';
 import type { Defer, Resolver } from '../resolver/resolver.ts';
 import { MAX_TRANSLATE_REQUEST_BYTES, TRANSLATE_PATH, readTranslateRequest } from '../translate/contract.ts';
 import type { Translation } from '../translate/service.ts';
+import { ROMANIZE_PATH, readRomanizeRequest } from '../romanize/contract.ts';
+import type { Romanization } from '../romanize/service.ts';
 import { BadRequest, MAX_REQUEST_BYTES, REJECT_PATH, RESOLVE_PATH, SCHEMA, readRequest, readRejection } from './contract.ts';
 
 export const SERVICE = 'Chilpa Lyrics';
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 export interface Service {
   resolver: Resolver;
   /** Translations, when the service makes them. */
   translation?: Translation;
+  romanization?: Romanization;
   /** Requests a client may make each minute. */
   perMinute?: number;
   /** Translations a client may ask for each minute. */
@@ -96,8 +99,26 @@ async function readBody(request: Request, limit: number): Promise<string | undef
   if (declared > limit) {
     return undefined;
   }
-  const text = await request.text();
-  return text.length > limit ? undefined : text;
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        return undefined;
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 /** The body as JSON, read by `read`, or the response that says why not. */
@@ -154,6 +175,19 @@ async function translate(request: Request, service: Service, client: string, def
   }
 }
 
+async function romanize(request: Request, service: Service, client: string, defer?: Defer): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+  // Share the generation rate with translation instead of doubling a client's allowance.
+  const wait = overLimit(`translate:${client}`, service.translatePerMinute ?? 30);
+  if (wait > 0) return json({ error: 'Rate limit exceeded' }, 429, { 'Retry-After': String(wait) });
+  const asked = await parsed(request, MAX_TRANSLATE_REQUEST_BYTES, readRomanizeRequest);
+  if (asked instanceof Response) return asked;
+  if (!service.romanization) return json({ schema: SCHEMA, status: 'none' });
+  const resolution = await service.romanization.romanize(asked, defer);
+  if (resolution.status === 'failed') return unavailable('The romanizer could not be asked', resolution.error, resolution.retryAfterMs);
+  return json({ schema: SCHEMA, ...resolution });
+}
+
 /**
  * Answers one request. `client` names who is asking, for the rate limit;
  * `defer` takes work that may finish after the answer is sent.
@@ -167,11 +201,12 @@ export async function handle(request: Request, service: Service, client = 'unkno
     if (request.method !== 'GET') {
       return json({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
     }
-    return path === '/' ? json({ service: SERVICE, version: VERSION, schema: SCHEMA, endpoints: [`POST ${RESOLVE_PATH}`, `POST ${REJECT_PATH}`, `POST ${TRANSLATE_PATH}`, 'GET /v1/health'] }) : json(health(service));
+    return path === '/' ? json({ service: SERVICE, version: VERSION, schema: SCHEMA, endpoints: [`POST ${RESOLVE_PATH}`, `POST ${REJECT_PATH}`, `POST ${TRANSLATE_PATH}`, `POST ${ROMANIZE_PATH}`, 'GET /v1/health'] }) : json(health(service));
   }
   if (path === TRANSLATE_PATH) {
     return translate(request, service, client, defer);
   }
+  if (path === ROMANIZE_PATH) return romanize(request, service, client, defer);
   if (path !== RESOLVE_PATH && path !== REJECT_PATH) {
     return json({ error: 'Not found' }, 404);
   }
