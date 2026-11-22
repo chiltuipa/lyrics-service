@@ -10,7 +10,7 @@ const OTHER = 'ff'.repeat(32);
 const T = 1_700_000_000;
 
 function signed(url: string, method: string, time: number, signature: string, body?: string): Request {
-  return new Request(url, { method, headers: { 'User-Agent': 'Chilpa', [TIME_HEADER]: String(time), 'X-Chilpa-Signature': `v1=${signature}` },
+  return new Request(url, { method, headers: { 'User-Agent': 'Chilpa', Authorization: `Chilpa-Signature t=${time}, v1=${signature}` },
     ...(body !== undefined ? { body } : {}) });
 }
 
@@ -37,6 +37,8 @@ test('a signature covers method, host, path and time, within the window', async 
   assert.equal(await signedBy(signed(url, 'GET', T, good), keys, T * 1_000), undefined, 'method');
   assert.equal(await signedBy(signed(url, 'POST', T, good, '{}'), keys, (T + WINDOW_S + 1) * 1_000), undefined, 'too late');
   assert.equal(await signedBy(signed(url, 'POST', T, good, '{}'), keys, (T - WINDOW_S - 1) * 1_000), undefined, 'too early');
+  const old = new Request(url, { method: 'POST', body: '{}', headers: { 'X-Chilpa-Time': String(T), 'X-Chilpa-Signature': `v1=${good}` } });
+  assert.equal(await signedBy(old, keys, T * 1_000), undefined, 'only Authorization carries a signature');
 });
 
 test('unsigned requests are answered until the date, and always without one', () => {
