@@ -13,6 +13,8 @@ import { SqlCache, d1 } from './cache/sql.ts';
 import { SqlRejections } from './cache/rejections.ts';
 import { build } from './service.ts';
 import { SqlTranslations } from './translate/store.ts';
+import { MemoryBudget, SqlBudget, callsPerDay } from './translate/budget.ts';
+import { REFUSAL, signedBy, unsignedAnswered, withTime } from './signature.ts';
 
 export interface Env {
   /** The cache. Without the binding, the cache lives in memory. */
@@ -29,6 +31,12 @@ export interface Env {
   TRANSLATOR?: string;
   /** The model that translates, when not the default. */
   TRANSLATION_MODEL?: string;
+  /** Calls a day to the model, translating and romanizing together; 2,000 unless set. */
+  TRANSLATOR_CALLS_PER_DAY?: string;
+  /** The keys builds sign with, `name:hex` pairs (src/signature.ts). */
+  SERVICE_KEYS?: string;
+  /** From this ISO date on, a request no key signed is refused; unset, it is answered. */
+  UNSIGNED_UNTIL?: string;
 }
 
 let service: Service | undefined;
@@ -44,14 +52,30 @@ export default {
       anthropicApiKey: env.ANTHROPIC_API_KEY,
       anthropicWorkspaceId: env.ANTHROPIC_WORKSPACE_ID,
       translator: env.TRANSLATOR,
-      translationModel: env.TRANSLATION_MODEL
+      translationModel: env.TRANSLATION_MODEL,
+      translationBudget: env.CACHE ? new SqlBudget(d1(env.CACHE), callsPerDay(env.TRANSLATOR_CALLS_PER_DAY))
+        : new MemoryBudget(callsPerDay(env.TRANSLATOR_CALLS_PER_DAY))
     });
-    try {
-      const client = request.headers.get('CF-Connecting-IP') || 'unknown';
-      return await handle(request, service, client, work => ctx.waitUntil(work.catch(error => console.error('cache:', error))));
-    } catch (error) {
-      console.error('Worker error:', error);
-      return json({ error: 'Internal server error' }, 500);
-    }
+    return withTime(await answer(request, env, ctx, service));
   }
 } satisfies ExportedHandler<Env>;
+
+async function answer(request: Request, env: Env, ctx: ExecutionContext, service: Service): Promise<Response> {
+  try {
+    const channel = await signedBy(request, env.SERVICE_KEYS);
+    if (channel === undefined) {
+      // Only what no key signed is logged: how much of it there is, and from what.
+      const refused = !unsignedAnswered(env.UNSIGNED_UNTIL);
+      console.log(JSON.stringify({ signed: refused ? 'refused' : 'unsigned', path: new URL(request.url).pathname,
+        userAgent: request.headers.get('User-Agent') }));
+      if (refused) {
+        return json(REFUSAL, 403);
+      }
+    }
+    const client = request.headers.get('CF-Connecting-IP') || 'unknown';
+    return await handle(request, service, client, work => ctx.waitUntil(work.catch(error => console.error('cache:', error))));
+  } catch (error) {
+    console.error('Worker error:', error);
+    return json({ error: 'Internal server error' }, 500);
+  }
+}

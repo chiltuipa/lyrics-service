@@ -12,7 +12,7 @@ import type { Romanization } from '../romanize/service.ts';
 import { BadRequest, MAX_REQUEST_BYTES, REJECT_PATH, RESOLVE_PATH, SCHEMA, readRequest, readRejection } from './contract.ts';
 
 export const SERVICE = 'Chilpa Lyrics';
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 export interface Service {
   resolver: Resolver;

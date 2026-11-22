@@ -25,6 +25,8 @@ import { MemoryTranslations } from './translate/store.ts';
 import type { TranslationStore } from './translate/store.ts';
 import { ClaudeRomanizer } from './romanize/claude.ts';
 import { Romanization } from './romanize/service.ts';
+import { budgeted } from './translate/budget.ts';
+import type { Budget } from './translate/budget.ts';
 
 /** The model that translates unless another is named. */
 export const DEFAULT_TRANSLATION_MODEL = 'claude-haiku-5-5';
@@ -42,6 +44,8 @@ export interface Settings {
   translator?: string | undefined;
   /** The id of the model that translates. */
   translationModel?: string | undefined;
+  /** How many times a day the model may be asked; without one, it is not counted. */
+  translationBudget?: Budget | undefined;
   /** Musixmatch's key. Without it that provider is listed as unconfigured. */
   musixmatchApiKey?: string | undefined;
   /**
@@ -75,9 +79,10 @@ export function build(settings: Settings): Service {
     return { resolver };
   }
   const model = settings.translationModel || DEFAULT_TRANSLATION_MODEL;
-  const client = settings.anthropicApiKey
+  const asked = settings.anthropicApiKey
     ? anthropicModel(anthropicClient({ apiKey: settings.anthropicApiKey, workspaceId: settings.anthropicWorkspaceId }), model)
     : undefined;
+  const client = asked && settings.translationBudget ? budgeted(asked, settings.translationBudget) : asked;
   const store = settings.translations ?? new MemoryTranslations();
   const translation = new Translation({ translator: new Claude(client, model), store, version: PROMPT_VERSION });
   const romanization = new Romanization({ romanizer: new ClaudeRomanizer(client, model), store, health: translation.health });

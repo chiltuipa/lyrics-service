@@ -40,7 +40,9 @@ database_id = "a1741cb7-6723-4f0e-b4f7-1fa2bc932a5a"
 #   it the translator is unconfigured and that endpoint answers "none".
 # - ANTHROPIC_WORKSPACE_ID: the workspace that key acts in, needed only when
 #   the key is not scoped to one (the API then asks for the header).
-# All three go in with `sh scripts/put-secrets.sh`, which reads the owner's
+# - SERVICE_KEYS: the keys Chilpa's builds sign with (src/signature.ts), made
+#   from CHILPA_SERVICE_KEY_CI, _DEV and _FLATHUB.
+# All of them go in with `sh scripts/put-secrets.sh`, which reads the owner's
 # secrets file and pipes each value to `wrangler secret put`.
 #   `npx wrangler secret put MUSIXMATCH_API_KEY`
 
@@ -50,3 +52,7 @@ database_id = "a1741cb7-6723-4f0e-b4f7-1fa2bc932a5a"
 #   [vars] here and deploy.
 # - TRANSLATOR: "off" leaves translating out entirely.
 # - TRANSLATION_MODEL: the model that translates; claude-haiku-5-5 unless set.
+# - TRANSLATOR_CALLS_PER_DAY: calls a day to the model, translating and
+#   romanizing together, counted in D1; 2000 unless set.
+# - UNSIGNED_UNTIL: an ISO date such as "2026-12-31". From then on a request
+#   no key in SERVICE_KEYS signed gets 403; unset, it is answered as before.
