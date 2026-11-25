@@ -30,7 +30,7 @@ enabled = true
 [[d1_databases]]
 binding = "CACHE"
 database_name = "chilpa-lyrics"
-database_id = "a1741cb7-6723-4f0e-b4f7-1fa2bc932a5a"
+database_id = "c403544f-c9d6-4d8b-ac8f-014eff562857"
 
 # Secrets, never in this file:
 # - MUSIXMATCH_API_KEY: the key of Chilpa's Musixmatch application. Without
