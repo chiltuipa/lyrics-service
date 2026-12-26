@@ -21,8 +21,10 @@ preview_urls = false
 [placement]
 mode = "smart"
 
+# Off: one stored event per request used up the free daily allowance of logs.
+# `npx wrangler tail` still shows them live.
 [observability]
-enabled = true
+enabled = false
 
 # The cache: what each provider answered for each song. Created once with
 #   npx wrangler d1 create chilpa-lyrics
