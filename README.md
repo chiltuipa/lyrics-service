@@ -310,3 +310,22 @@ It listens on 127.0.0.1 unless `HOST` says otherwise; put a reverse proxy
 with TLS in front of it.
 
 `test/smoke.sh` goes out to the real providers.
+
+## Forks
+
+`lyrics.chilpa.app` is for official Chilpa builds and refuses requests
+without a valid signature. If you maintain a fork or ship builds of your
+own, please run your own copy:
+
+1. In `wrangler.toml`, put your own domain in `routes` and the id of your
+   own D1 database in `database_id`.
+2. Deploy it as above. `MUSIXMATCH_API_KEY` and `ANTHROPIC_API_KEY` are
+   optional: without the second there is no translation or pronunciation.
+3. Remove `UNSIGNED_UNTIL`, or make a key of your own, put it in
+   `SERVICE_KEYS` as `name:hex` (64 hex characters) and build with it in
+   `CHILPA_SERVICE_KEY`. With the date set and no key, every request gets
+   403.
+4. Replace `lyrics.chilpa.app` in your fork's source with your address.
+
+The proxy at `api.chilpa.app` is
+[a separate repository](https://github.com/vicrodh/chilpa-api#forks).
