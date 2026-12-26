@@ -1,70 +1,26 @@
-# lyrics.chilpa.app is the only address, and it is a contract, not a host:
-# released Chilpa builds carry it written in the code. Today a Cloudflare
-# Worker answers there; `src/daemon.ts` serves the same contract from any
-# machine with Node.
-name = "chilpa-lyrics"
+# chiltuipa's own copy of Chilpa's lyrics service (MIT, github.com/vicrodh/chilpa-lyrics-service), as Chilpa's FORKS.md asks.
+name = "chiltuipa-lyrics"
 main = "src/worker.ts"
 compatibility_date = "2026-09-23"
-
-# The first deploy creates the DNS record and the certificate; chilpa.app
-# must be a zone on the same Cloudflare account. This worker is its own:
-# nothing here goes through api.chilpa.app.
-routes = [
-  { pattern = "lyrics.chilpa.app", custom_domain = true }
-]
-
-# No second address a build could end up depending on.
-workers_dev = false
+# The free address of the account: chiltuipa-lyrics.<account>.workers.dev
+workers_dev = true
 preview_urls = false
 
-# Once a day the cache is kept under its limit (`scheduled` in
-# src/worker.ts). UTC, and away from midnight, when daily quotas begin.
 [triggers]
 crons = ["23 9 * * *"]
 
-# Runs the worker near the providers it asks instead of near the caller.
 [placement]
 mode = "smart"
 
-# Off: one stored event per request used up the free daily allowance of logs.
-# `npx wrangler tail` still shows them live.
 [observability]
 enabled = false
 
-# The cache: what each provider answered for each song. Created once with
-#   npx wrangler d1 create chilpa-lyrics
-# The table is made by the worker the first time it runs.
+# The cache of answers. Without an id wrangler makes the database at the first deploy.
 [[d1_databases]]
 binding = "CACHE"
-database_name = "chilpa-lyrics"
-database_id = "c403544f-c9d6-4d8b-ac8f-014eff562857"
-
-# Secrets, never in this file:
-# - MUSIXMATCH_API_KEY: the key of Chilpa's Musixmatch application. Without
-#   it Musixmatch is listed as unconfigured and the other providers answer.
-# - ANTHROPIC_API_KEY: a service-account key of Chilpa's Anthropic
-#   organization, scoped to its workspace, for /v1/lyrics/translate. Without
-#   it the translator is unconfigured and that endpoint answers "none".
-# - ANTHROPIC_WORKSPACE_ID: the workspace that key acts in, needed only when
-#   the key is not scoped to one (the API then asks for the header).
-# - SERVICE_KEYS: the keys Chilpa's builds sign with (src/signature.ts), made
-#   from CHILPA_SERVICE_KEY_CI, _DEV and _FLATHUB.
-# All of them go in with `sh scripts/put-secrets.sh`, which reads the owner's
-# secrets file and pipes each value to `wrangler secret put`.
-#   `npx wrangler secret put MUSIXMATCH_API_KEY`
-
-# Variables:
-# - DISABLED_PROVIDERS: ids of providers left out, such as "netease qq", for
-#   one that does not answer from Cloudflare's addresses. Set it under
-#   [vars] here and deploy.
-# - TRANSLATOR: "off" leaves translating out entirely.
-# - TRANSLATION_MODEL: the model that translates; claude-haiku-5-5 unless set.
-# - TRANSLATOR_CALLS_PER_DAY: calls a day to the model, translating and
-#   romanizing together, counted in D1; 2000 unless set.
-# - UNSIGNED_UNTIL: an ISO date such as "2026-12-31". From then on a request
-#   no key in SERVICE_KEYS signed gets 403; unset, it is answered as before.
+database_name = "chiltuipa-lyrics"
 
 [vars]
-# Chilpa 0.1.3, released on 2026-11-22, signs every request; builds before it
-# get four weeks to be updated. Midnight UTC.
-UNSIGNED_UNTIL = "2026-12-21"
+# Only the two open sources (LRCLIB, AMLL TTML DB): no unofficial ones, no key, no translation.
+DISABLED_PROVIDERS = "musixmatch netease qq kugou"
+TRANSLATOR = "off"

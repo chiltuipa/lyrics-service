@@ -193,10 +193,12 @@ test('the standalone daemon speaks the same contract', async t => {
   assert.equal((await fetch(`${base}/v1/lyrics/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'curl/8' }, body: '{}' })).status, 403);
 });
 
-test('the Worker\'s address and routes are the contract\'s', () => {
-  const wrangler = readFileSync(join(HERE, '..', 'wrangler.toml'), 'utf8');
-  assert.match(wrangler, /pattern = "lyrics\.chilpa\.app"/);
-  assert.match(wrangler, /workers_dev = false/);
+test('the Worker is chiltuipa\'s own: not Chilpa\'s address or database, and only the open sources', () => {
+  const wrangler = readFileSync(join(HERE, '..', 'wrangler.toml'), 'utf8').replace(/^#.*$/gm, '');
+  assert.match(wrangler, /^name = "chiltuipa-lyrics"$/m);
+  assert.doesNotMatch(wrangler, /chilpa\.app|c403544f/);
+  assert.match(wrangler, /DISABLED_PROVIDERS = "musixmatch netease qq kugou"/);
+  assert.match(wrangler, /TRANSLATOR = "off"/);
 });
 
 import { MemoryTranslations } from '../src/translate/store.ts';

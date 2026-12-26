@@ -1,3 +1,18 @@
+# Lyrics service of chiltuipa
+
+[chiltuipa](https://github.com/chiltuipa/chiltuipa)'s own copy of [Chilpa's lyrics service](https://github.com/vicrodh/chilpa-lyrics-service) by vicrodh (MIT, [LICENSE](LICENSE)), as Chilpa's [FORKS.md](https://github.com/vicrodh/chilpa/blob/main/FORKS.md) asks of builds other than its own. The code is theirs, with its whole history; what differs here:
+
+- **Only two sources are asked**, both open: [LRCLIB](https://lrclib.net) and the [AMLL TTML DB](https://github.com/Steve-xmh/amll-ttml-db). The others are switched off in `wrangler.toml`, and so is the translator.
+- **It has an address of its own.** No key is needed, and nothing goes to Chilpa's services.
+
+**What it learns about a listener:** the title, artist, album and length of a song that has no lyrics of its own, and, as every web server does, the address the question comes from, which is used to slow down a client that asks too much. Answers are kept by song, not by listener. Logs are switched off. chiltuipa asks it only when online lyrics are on.
+
+It is not running yet.
+
+The rest of this page is the original description.
+
+---
+
 # Chilpa Lyrics
 
 The service at `https://lyrics.chilpa.app`: one HTTP contract in front of
