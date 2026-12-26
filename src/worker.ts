@@ -9,7 +9,7 @@
 import { handle, json } from './api/handler.ts';
 import type { Service } from './api/handler.ts';
 import { MemoryCache } from './cache/memory.ts';
-import { SqlCache, d1 } from './cache/sql.ts';
+import { SqlCache, d1, d1Size } from './cache/sql.ts';
 import { SqlRejections } from './cache/rejections.ts';
 import { build } from './service.ts';
 import { SqlTranslations } from './translate/store.ts';
@@ -39,6 +39,9 @@ export interface Env {
   UNSIGNED_UNTIL?: string;
 }
 
+/** Past this many bytes, the lyrics asked for longest ago are dropped. D1's free plan stops writing at 500 MB. */
+const CACHE_MAX_BYTES = 400_000_000;
+
 let service: Service | undefined;
 
 export default {
@@ -57,6 +60,16 @@ export default {
         : new MemoryBudget(callsPerDay(env.TRANSLATOR_CALLS_PER_DAY))
     });
     return withTime(await answer(request, env, ctx, service));
+  },
+
+  /** Once a day (`triggers` in wrangler.toml): keeps the cache under its limit. */
+  async scheduled(_controller, env): Promise<void> {
+    const database = env.CACHE;
+    if (!database) {
+      return;
+    }
+    const pruned = await new SqlCache(d1(database)).prune(() => d1Size(database), { maxBytes: CACHE_MAX_BYTES });
+    console.log(JSON.stringify({ pruned }));
   }
 } satisfies ExportedHandler<Env>;
 

@@ -276,6 +276,12 @@ old row keeps answering meanwhile); "none" is believed for 2 days. Rows
 carry the version of the reader that made them (`PARSER_VERSION`); after a
 bump, old rows are read again from what the provider sent.
 
+Each song also keeps when it was last asked for, written again only once that
+date is a week old, so most requests write nothing. Once a day the Worker drops
+the "none" rows nobody believes any more and, past 400 MB, the lyrics asked for
+longest ago, until the database is a tenth below that. D1's free plan stops
+writing at 500 MB. The daemon does not do this: its file grows.
+
 ## Running it
 
 ```sh

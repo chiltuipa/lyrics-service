@@ -3,7 +3,7 @@
 import { BUCKET_TOLERANCE, PARSER_VERSION } from './cache.ts';
 import type { Found, Identity, LyricsCache, Row } from './cache.ts';
 
-/** The most songs kept. Past it, the oldest are dropped. */
+/** The most songs kept. Past it, the ones written or dated longest ago are dropped. */
 const MAX_SONGS = 5_000;
 
 export class MemoryCache implements LyricsCache {
@@ -25,11 +25,25 @@ export class MemoryCache implements LyricsCache {
   }
 
   async putFound(identity: Identity, provider: string, found: Found): Promise<void> {
-    this.write(identity, { provider, bucket: identity.bucket, found: structuredClone(found), parser: this.parserVersion, fetchedAt: this.seconds() });
+    this.write(identity, { provider, bucket: identity.bucket, found: structuredClone(found), parser: this.parserVersion, fetchedAt: this.seconds(), usedAt: this.seconds() });
   }
 
   async putNone(provider: string, identity: Identity): Promise<void> {
-    this.write(identity, { provider, bucket: identity.bucket, parser: this.parserVersion, fetchedAt: this.seconds() });
+    this.write(identity, { provider, bucket: identity.bucket, parser: this.parserVersion, fetchedAt: this.seconds(), usedAt: this.seconds() });
+  }
+
+  async touch(identity: Identity): Promise<void> {
+    const rows = this.songs.get(identity.key);
+    if (!rows) {
+      return;
+    }
+    for (const row of rows) {
+      if (row.found && Math.abs(row.bucket - identity.bucket) <= BUCKET_TOLERANCE) {
+        row.usedAt = this.seconds();
+      }
+    }
+    this.songs.delete(identity.key);
+    this.songs.set(identity.key, rows);
   }
 
   async invalidate(identity: Identity, provider?: string): Promise<void> {

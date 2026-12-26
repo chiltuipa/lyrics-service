@@ -17,6 +17,11 @@ routes = [
 workers_dev = false
 preview_urls = false
 
+# Once a day the cache is kept under its limit (`scheduled` in
+# src/worker.ts). UTC, and away from midnight, when daily quotas begin.
+[triggers]
+crons = ["23 9 * * *"]
+
 # Runs the worker near the providers it asks instead of near the caller.
 [placement]
 mode = "smart"

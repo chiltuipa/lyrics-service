@@ -26,7 +26,7 @@
  * asked).
  */
 
-import { BUCKET_TOLERANCE, identityOf } from '../cache/cache.ts';
+import { BUCKET_TOLERANCE, NONE_FOR_S, USED_EVERY_S, identityOf } from '../cache/cache.ts';
 import type { Found, Identity, LyricsCache, Row } from '../cache/cache.ts';
 import { accepted, fold, judge, mainArtist } from '../matching/judge.ts';
 import type { Track } from '../matching/judge.ts';
@@ -43,8 +43,7 @@ import type { Rejections } from '../cache/rejections.ts';
 
 /** How long found lyrics are served before the provider is asked again. */
 export const FOUND_FRESH_S = 30 * 24 * 3_600;
-/** How long a provider's "none" is believed. */
-export const NONE_FOR_S = 2 * 24 * 3_600;
+export { NONE_FOR_S };
 
 export interface Preferences {
   /** Lyrics timed less finely than this are not an answer. */
@@ -156,6 +155,10 @@ export class Resolver {
       rows = [];
     }
     const nowS = Math.floor(this.now() / 1_000);
+    if (rows.some(row => row.found && nowS - row.usedAt >= USED_EVERY_S)) {
+      // Nobody waits for it, and an answer does not depend on it.
+      defer(this.cache.touch(identity).catch(() => {}));
+    }
     const seen = new Set<string>();
     for (const row of rows) {
       const provider = byId.get(row.provider);

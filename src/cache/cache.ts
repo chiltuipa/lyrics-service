@@ -45,7 +45,14 @@ export interface Row {
   parser: number;
   /** Seconds since the epoch. */
   fetchedAt: number;
+  /** When the song was last asked for, give or take `USED_EVERY_S`. */
+  usedAt: number;
 }
+
+/** How long a provider's "none" is believed. */
+export const NONE_FOR_S = 2 * 24 * 3_600;
+/** How old the date a song was last asked for gets before it is written again. */
+export const USED_EVERY_S = 7 * 24 * 3_600;
 
 export interface LyricsCache {
   readonly parserVersion: number;
@@ -53,6 +60,8 @@ export interface LyricsCache {
   get(identity: Identity): Promise<Row[]>;
   putFound(identity: Identity, provider: string, found: Found): Promise<void>;
   putNone(provider: string, identity: Identity): Promise<void>;
+  /** Dates the song's lyrics as asked for now. What nobody asks for goes first when room is needed. */
+  touch(identity: Identity): Promise<void>;
   /** Forgets a song, or only what one provider said about it. */
   invalidate(identity: Identity, provider?: string): Promise<void>;
 }
